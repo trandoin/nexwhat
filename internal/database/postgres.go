@@ -3,6 +3,7 @@ package database
 import (
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -11,6 +12,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 	"gorm.io/gorm/logger"
 )
 
@@ -307,10 +309,21 @@ func CreateIndexes(db *gorm.DB) error {
 // CreateDefaultAdmin creates a default admin user if no users exist
 // This should only be called once during initial setup
 func CreateDefaultAdmin(db *gorm.DB, cfg *config.DefaultAdminConfig) error {
-	// Check if admin already exists (using email from config)
+	trimmedEmail := strings.TrimSpace(cfg.Email)
+
+	// Check if admin already exists (case-insensitive and including soft-deleted)
 	var existingAdmin models.User
-	if err := db.Where("email = ?", cfg.Email).First(&existingAdmin).Error; err == nil {
-		// Admin already exists, skip
+	if err := db.Unscoped().Where("LOWER(email) = LOWER(?)", trimmedEmail).First(&existingAdmin).Error; err == nil {
+		// Restore if soft-deleted
+		if existingAdmin.DeletedAt.Valid {
+			db.Unscoped().Model(&existingAdmin).Update("deleted_at", nil)
+		}
+		return nil
+	}
+
+	// Also skip if any super admin exists in the database
+	var superAdminCount int64
+	if err := db.Model(&models.User{}).Where("is_super_admin = ?", true).Count(&superAdminCount).Error; err == nil && superAdminCount > 0 {
 		return nil
 	}
 
@@ -363,7 +376,7 @@ func CreateDefaultAdmin(db *gorm.DB, cfg *config.DefaultAdminConfig) error {
 		IsSuperAdmin:   true,
 		Settings:       models.JSONB{},
 	}
-	if err := db.Create(&admin).Error; err != nil {
+	if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&admin).Error; err != nil {
 		return fmt.Errorf("failed to create default admin user: %w", err)
 	}
 
