@@ -93,6 +93,7 @@ interface Campaign {
   read_count: number
   failed_count: number
   scheduled_at?: string
+  delay_seconds?: number
   started_at?: string
   completed_at?: string
   created_by_name?: string
@@ -151,6 +152,7 @@ const form = ref({
   whatsapp_account: '',
   template_id: '',
   scheduled_at: '',
+  delay_seconds: 1,
 })
 
 const breadcrumbs = computed(() => [
@@ -162,12 +164,20 @@ const breadcrumbs = computed(() => [
 const startDialogOpen = ref(false)
 const pauseDialogOpen = ref(false)
 const cancelDialogOpen = ref(false)
+const scheduleDialogOpen = ref(false)
+const unscheduleDialogOpen = ref(false)
 const isStarting = ref(false)
 const isPausing = ref(false)
+const isScheduling = ref(false)
+const isUnscheduling = ref(false)
 
 const canStart = computed(() => {
   const s = campaign.value?.status
   return (s === 'draft' || s === 'scheduled' || s === 'paused') && (campaign.value?.total_recipients || 0) > 0
+})
+const canSchedule = computed(() => {
+  const s = campaign.value?.status
+  return (s === 'draft' || s === 'scheduled') && (campaign.value?.total_recipients || 0) > 0 && !!form.value.scheduled_at
 })
 const canPause = computed(() => {
   const s = campaign.value?.status
@@ -312,6 +322,8 @@ function getStatusClass(status: string): string {
     case 'processing':
     case 'queued':
       return 'border-blue-600 text-blue-600'
+    case 'scheduled':
+      return 'border-amber-500 text-amber-500'
     case 'failed':
     case 'cancelled':
       return 'border-destructive text-destructive'
@@ -380,6 +392,7 @@ function syncForm() {
     whatsapp_account: campaign.value.whatsapp_account || '',
     template_id: campaign.value.template_id || '',
     scheduled_at: campaign.value.scheduled_at ? campaign.value.scheduled_at.slice(0, 16) : '',
+    delay_seconds: campaign.value.delay_seconds || 1,
   }
 }
 
@@ -424,7 +437,8 @@ async function save() {
       name: form.value.name,
       whatsapp_account: form.value.whatsapp_account || undefined,
       template_id: form.value.template_id || undefined,
-      scheduled_at: form.value.scheduled_at || undefined,
+      scheduled_at: form.value.scheduled_at ? new Date(form.value.scheduled_at).toISOString() : undefined,
+      delay_seconds: Number(form.value.delay_seconds) || 1,
     }
     if (isNew.value) {
       const response = await campaignsService.create(payload)
@@ -494,6 +508,40 @@ async function confirmStartCampaign() {
     toast.error(getErrorMessage(err, t('campaigns.startFailed', 'Failed to start campaign')))
   } finally {
     isStarting.value = false
+  }
+}
+
+async function confirmScheduleCampaign() {
+  if (!campaign.value?.id) return
+  isScheduling.value = true
+  try {
+    const scheduledAtISO = form.value.scheduled_at ? new Date(form.value.scheduled_at).toISOString() : undefined
+    await campaignsService.schedule(campaign.value.id, {
+      scheduled_at: scheduledAtISO,
+      delay_seconds: Number(form.value.delay_seconds) || 1,
+    })
+    toast.success(t('campaigns.scheduledSuccess', 'Campaign scheduled successfully'))
+    scheduleDialogOpen.value = false
+    await loadCampaign()
+  } catch (err: unknown) {
+    toast.error(getErrorMessage(err, t('campaigns.scheduleFailed', 'Failed to schedule campaign')))
+  } finally {
+    isScheduling.value = false
+  }
+}
+
+async function confirmUnscheduleCampaign() {
+  if (!campaign.value?.id) return
+  isUnscheduling.value = true
+  try {
+    await campaignsService.unschedule(campaign.value.id)
+    toast.success(t('campaigns.unscheduledSuccess', 'Campaign schedule cancelled'))
+    unscheduleDialogOpen.value = false
+    await loadCampaign()
+  } catch (err: unknown) {
+    toast.error(getErrorMessage(err, t('campaigns.unscheduleFailed', 'Failed to cancel schedule')))
+  } finally {
+    isUnscheduling.value = false
   }
 }
 
@@ -969,7 +1017,7 @@ onUnmounted(() => {
           {{ campaign.status }}
         </Badge>
 
-        <!-- Start/Resume -->
+        <!-- Start/Resume/Send Now -->
         <Button
           v-if="!isNew && campaign && canStart"
           variant="outline"
@@ -977,7 +1025,30 @@ onUnmounted(() => {
           @click="startDialogOpen = true"
         >
           <Play class="h-4 w-4 mr-1" />
-          {{ campaign.status === 'paused' ? $t('campaigns.resume', 'Resume') : $t('campaigns.start', 'Start') }}
+          {{ campaign.status === 'paused' ? $t('campaigns.resume', 'Resume') : (campaign.status === 'scheduled' ? $t('campaigns.sendNow', 'Send Now') : $t('campaigns.start', 'Start')) }}
+        </Button>
+
+        <!-- Schedule -->
+        <Button
+          v-if="!isNew && campaign && canSchedule && campaign.status !== 'scheduled'"
+          variant="outline"
+          size="sm"
+          class="border-amber-500/50 text-amber-500 hover:bg-amber-500/10"
+          @click="scheduleDialogOpen = true"
+        >
+          <Clock class="h-4 w-4 mr-1" />
+          {{ $t('campaigns.schedule', 'Schedule') }}
+        </Button>
+
+        <!-- Cancel Schedule -->
+        <Button
+          v-if="!isNew && campaign && campaign.status === 'scheduled'"
+          variant="outline"
+          size="sm"
+          @click="unscheduleDialogOpen = true"
+        >
+          <XCircle class="h-4 w-4 mr-1" />
+          {{ $t('campaigns.cancelSchedule', 'Cancel Schedule') }}
         </Button>
 
         <!-- Pause -->
@@ -1110,11 +1181,44 @@ onUnmounted(() => {
           />
         </div>
 
-        <!-- Schedule field hidden until scheduling functionality is implemented -->
-        <!-- <div class="space-y-1.5">
-          <Label class="text-xs">{{ $t('campaigns.scheduledAt', 'Schedule') }}</Label>
-          <Input v-model="form.scheduled_at" type="datetime-local" :disabled="!isDraft" />
-        </div> -->
+        <!-- Schedule field -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <Label class="text-xs">{{ $t('campaigns.scheduledAt', 'Schedule') }}</Label>
+            <span v-if="campaign?.status === 'scheduled'" class="text-xs text-amber-500 flex items-center gap-1 font-medium">
+              <Clock class="h-3 w-3" />
+              {{ $t('campaigns.scheduled', 'Scheduled') }}
+            </span>
+          </div>
+          <Input
+            v-model="form.scheduled_at"
+            type="datetime-local"
+            :disabled="!isDraft && campaign?.status !== 'scheduled'"
+          />
+          <p class="text-[11px] text-muted-foreground">
+            {{ $t('campaigns.scheduleHint', 'Leave blank to send manually, or set a future date and time to send automatically.') }}
+          </p>
+        </div>
+
+        <!-- Delay Between Messages (Pacing) -->
+        <div class="space-y-1.5">
+          <Label class="text-xs">{{ $t('campaigns.delayBetweenMessages', 'Delay Between Messages') }}</Label>
+          <Select v-model="form.delay_seconds" :disabled="!isDraft && campaign?.status !== 'scheduled'">
+            <SelectTrigger>
+              <SelectValue :placeholder="$t('campaigns.delayBetweenMessages', 'Delay Between Messages')" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem :value="1">1 second (Recommended ~40 msgs/min)</SelectItem>
+              <SelectItem :value="2">2 seconds (Safe ~25 msgs/min)</SelectItem>
+              <SelectItem :value="3">3 seconds (Conservative)</SelectItem>
+              <SelectItem :value="5">5 seconds (High-reputation safety)</SelectItem>
+              <SelectItem :value="0">No delay (Fastest)</SelectItem>
+            </SelectContent>
+          </Select>
+          <p class="text-[11px] text-muted-foreground">
+            {{ $t('campaigns.delayHint', 'Pacing protects your WhatsApp number reputation and avoids spam restrictions.') }}
+          </p>
+        </div>
         <div v-if="!isNew && campaign" class="space-y-1.5">
           <Label class="text-xs">{{ $t('campaigns.status', 'Status') }}</Label>
           <div>
@@ -1333,6 +1437,26 @@ onUnmounted(() => {
     :confirm-label="$t('campaigns.cancel', 'Cancel Campaign')"
     variant="destructive"
     @confirm="confirmCancelCampaign"
+  />
+
+  <!-- Schedule Confirmation -->
+  <ConfirmDialog
+    v-model:open="scheduleDialogOpen"
+    :title="$t('campaigns.scheduleCampaign', 'Schedule Campaign')"
+    :description="$t('campaigns.scheduleConfirm', 'This campaign will be automatically triggered at the scheduled time. Continue?')"
+    :confirm-label="$t('campaigns.schedule', 'Schedule')"
+    :is-submitting="isScheduling"
+    @confirm="confirmScheduleCampaign"
+  />
+
+  <!-- Unschedule Confirmation -->
+  <ConfirmDialog
+    v-model:open="unscheduleDialogOpen"
+    :title="$t('campaigns.cancelSchedule', 'Cancel Schedule')"
+    :description="$t('campaigns.unscheduleConfirm', 'This will remove the schedule and return the campaign to draft status. Continue?')"
+    :confirm-label="$t('campaigns.cancelSchedule', 'Cancel Schedule')"
+    :is-submitting="isUnscheduling"
+    @confirm="confirmUnscheduleCampaign"
   />
 
   <!-- Add Recipients Dialog -->

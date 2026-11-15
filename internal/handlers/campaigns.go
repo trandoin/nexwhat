@@ -27,6 +27,7 @@ type CampaignRequest struct {
 	TemplateID      string     `json:"template_id" validate:"required"`
 	HeaderMediaID   string     `json:"header_media_id"`
 	ScheduledAt     *time.Time `json:"scheduled_at"`
+	DelaySeconds    int        `json:"delay_seconds"`
 }
 
 // CampaignResponse represents campaign in API responses
@@ -46,6 +47,7 @@ type CampaignResponse struct {
 	ReadCount           int                   `json:"read_count"`
 	FailedCount         int                   `json:"failed_count"`
 	ScheduledAt         *time.Time            `json:"scheduled_at,omitempty"`
+	DelaySeconds        int                   `json:"delay_seconds"`
 	StartedAt           *time.Time            `json:"started_at,omitempty"`
 	CompletedAt         *time.Time            `json:"completed_at,omitempty"`
 	CreatedByName       string                `json:"created_by_name,omitempty"`
@@ -129,6 +131,7 @@ func (a *App) ListCampaigns(r *fastglue.Request) error {
 			ReadCount:           c.ReadCount,
 			FailedCount:         c.FailedCount,
 			ScheduledAt:         c.ScheduledAt,
+			DelaySeconds:        c.DelaySeconds,
 			StartedAt:           c.StartedAt,
 			CompletedAt:         c.CompletedAt,
 			CreatedAt:           c.CreatedAt,
@@ -178,6 +181,7 @@ func (a *App) CreateCampaign(r *fastglue.Request) error {
 		HeaderMediaID:   req.HeaderMediaID,
 		Status:          models.CampaignStatusDraft,
 		ScheduledAt:     req.ScheduledAt,
+		DelaySeconds:    req.DelaySeconds,
 		CreatedBy:       userID,
 		UpdatedByID:     &userID,
 	}
@@ -208,6 +212,7 @@ func (a *App) CreateCampaign(r *fastglue.Request) error {
 		ReadCount:           campaign.ReadCount,
 		FailedCount:         campaign.FailedCount,
 		ScheduledAt:         campaign.ScheduledAt,
+		DelaySeconds:        campaign.DelaySeconds,
 		CreatedAt:           campaign.CreatedAt,
 		UpdatedAt:           campaign.UpdatedAt,
 	})
@@ -300,6 +305,7 @@ func (a *App) UpdateCampaign(r *fastglue.Request) error {
 	updates := map[string]any{
 		"name":          req.Name,
 		"scheduled_at":  req.ScheduledAt,
+		"delay_seconds": req.DelaySeconds,
 		"updated_by_id": userID,
 	}
 
@@ -341,6 +347,7 @@ func (a *App) UpdateCampaign(r *fastglue.Request) error {
 		ReadCount:           campaign.ReadCount,
 		FailedCount:         campaign.FailedCount,
 		ScheduledAt:         campaign.ScheduledAt,
+		DelaySeconds:        campaign.DelaySeconds,
 		CreatedAt:           campaign.CreatedAt,
 		UpdatedAt:           campaign.UpdatedAt,
 	}
@@ -401,7 +408,72 @@ func (a *App) DeleteCampaign(r *fastglue.Request) error {
 	})
 }
 
-// StartCampaign implements starting a campaign
+// TriggerCampaignExecution starts a campaign by moving it to processing and enqueueing pending recipients
+func (a *App) TriggerCampaignExecution(ctx context.Context, campaign *models.BulkMessageCampaign) error {
+	// Check if template still exists
+	if campaign.TemplateID != uuid.Nil {
+		var template models.Template
+		if err := a.DB.Where("id = ? AND organization_id = ?", campaign.TemplateID, campaign.OrganizationID).First(&template).Error; err != nil {
+			return fmt.Errorf("campaign template no longer exists: %w", err)
+		}
+	}
+
+	// Get all pending recipients
+	var recipients []models.BulkMessageRecipient
+	if err := a.DB.Where("campaign_id = ? AND status = ?", campaign.ID, models.MessageStatusPending).Find(&recipients).Error; err != nil {
+		a.Log.Error("Failed to load recipients", "error", err)
+		return fmt.Errorf("failed to load recipients: %w", err)
+	}
+
+	if len(recipients) == 0 {
+		return fmt.Errorf("campaign has no pending recipients")
+	}
+
+	// Atomic update to processing
+	now := time.Now()
+	res := a.DB.Model(campaign).
+		Where("id = ? AND (status = ? OR status = ? OR status = ?)",
+			campaign.ID, models.CampaignStatusDraft, models.CampaignStatusScheduled, models.CampaignStatusPaused).
+		Updates(map[string]any{
+			"status":     models.CampaignStatusProcessing,
+			"started_at": now,
+		})
+
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return fmt.Errorf("campaign %s cannot be started in current state", campaign.ID)
+	}
+
+	a.Log.Info("Campaign started", "campaign_id", campaign.ID, "recipients", len(recipients))
+
+	// Enqueue all recipients as individual jobs for parallel processing
+	jobs := make([]*queue.RecipientJob, len(recipients))
+	for i, recipient := range recipients {
+		jobs[i] = &queue.RecipientJob{
+			CampaignID:     campaign.ID,
+			RecipientID:    recipient.ID,
+			OrganizationID: campaign.OrganizationID,
+			PhoneNumber:    recipient.PhoneNumber,
+			RecipientName:  recipient.RecipientName,
+			TemplateParams: recipient.TemplateParams,
+			HeaderParams:   recipient.HeaderParams,
+		}
+	}
+
+	if err := a.Queue.EnqueueRecipients(ctx, jobs); err != nil {
+		a.Log.Error("Failed to enqueue recipients", "error", err)
+		// Revert status on failure
+		a.DB.Model(campaign).Update("status", models.CampaignStatusDraft)
+		return fmt.Errorf("failed to queue recipients: %w", err)
+	}
+
+	a.Log.Info("Recipients enqueued for processing", "campaign_id", campaign.ID, "count", len(jobs))
+	return nil
+}
+
+// StartCampaign implements starting a campaign immediately
 func (a *App) StartCampaign(r *fastglue.Request) error {
 	orgID, err := a.getOrgID(r)
 	if err != nil {
@@ -423,65 +495,125 @@ func (a *App) StartCampaign(r *fastglue.Request) error {
 		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, "Campaign cannot be started in current state", nil, "")
 	}
 
-	// Get all pending recipients
-	var recipients []models.BulkMessageRecipient
-	if err := a.DB.Where("campaign_id = ? AND status = ?", id, models.MessageStatusPending).Find(&recipients).Error; err != nil {
-		a.Log.Error("Failed to load recipients", "error", err)
-		return r.SendErrorEnvelope(fasthttp.StatusInternalServerError, "Failed to load recipients", nil, "")
+	if err := a.TriggerCampaignExecution(r.RequestCtx, campaign); err != nil {
+		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, err.Error(), nil, "")
 	}
-
-	if len(recipients) == 0 {
-		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, "Campaign has no pending recipients", nil, "")
-	}
-
-	// Validate template still exists
-	if campaign.TemplateID != uuid.Nil {
-		var template models.Template
-		if err := a.DB.Where("id = ? AND organization_id = ?", campaign.TemplateID, orgID).First(&template).Error; err != nil {
-			return r.SendErrorEnvelope(fasthttp.StatusBadRequest, "Campaign template no longer exists", nil, "")
-		}
-	}
-
-	// Update status to processing
-	now := time.Now()
-	updates := map[string]any{
-		"status":     models.CampaignStatusProcessing,
-		"started_at": now,
-	}
-
-	if err := a.DB.Model(campaign).Updates(updates).Error; err != nil {
-		a.Log.Error("Failed to start campaign", "error", err)
-		return r.SendErrorEnvelope(fasthttp.StatusInternalServerError, "Failed to start campaign", nil, "")
-	}
-
-	a.Log.Info("Campaign started", "campaign_id", id, "recipients", len(recipients))
-
-	// Enqueue all recipients as individual jobs for parallel processing
-	jobs := make([]*queue.RecipientJob, len(recipients))
-	for i, recipient := range recipients {
-		jobs[i] = &queue.RecipientJob{
-			CampaignID:     id,
-			RecipientID:    recipient.ID,
-			OrganizationID: orgID,
-			PhoneNumber:    recipient.PhoneNumber,
-			RecipientName:  recipient.RecipientName,
-			TemplateParams: recipient.TemplateParams,
-			HeaderParams:   recipient.HeaderParams,
-		}
-	}
-
-	if err := a.Queue.EnqueueRecipients(r.RequestCtx, jobs); err != nil {
-		a.Log.Error("Failed to enqueue recipients", "error", err)
-		// Revert status on failure
-		a.DB.Model(campaign).Update("status", models.CampaignStatusDraft)
-		return r.SendErrorEnvelope(fasthttp.StatusInternalServerError, "Failed to queue recipients", nil, "")
-	}
-
-	a.Log.Info("Recipients enqueued for processing", "campaign_id", id, "count", len(jobs))
 
 	return r.SendEnvelope(map[string]any{
 		"message": "Campaign started",
 		"status":  models.CampaignStatusProcessing,
+	})
+}
+
+// ScheduleCampaignRequest represents schedule request payload
+type ScheduleCampaignRequest struct {
+	ScheduledAt  *time.Time `json:"scheduled_at"`
+	DelaySeconds int        `json:"delay_seconds"`
+}
+
+// ScheduleCampaign schedules a campaign for future execution
+func (a *App) ScheduleCampaign(r *fastglue.Request) error {
+	orgID, err := a.getOrgID(r)
+	if err != nil {
+		return r.SendErrorEnvelope(fasthttp.StatusUnauthorized, "Unauthorized", nil, "")
+	}
+
+	id, err := parsePathUUID(r, "id", "campaign")
+	if err != nil {
+		return nil
+	}
+
+	campaign, err := findByIDAndOrg[models.BulkMessageCampaign](a.DB, r, id, orgID, "Campaign")
+	if err != nil {
+		return nil
+	}
+
+	if campaign.Status != models.CampaignStatusDraft && campaign.Status != models.CampaignStatusScheduled {
+		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, "Only draft or scheduled campaigns can be scheduled", nil, "")
+	}
+
+	var req ScheduleCampaignRequest
+	if err := a.decodeRequest(r, &req); err != nil {
+		return nil
+	}
+
+	scheduledAt := req.ScheduledAt
+	if scheduledAt == nil {
+		scheduledAt = campaign.ScheduledAt
+	}
+
+	if scheduledAt == nil {
+		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, "Scheduled time is required", nil, "")
+	}
+
+	if scheduledAt.Before(time.Now()) {
+		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, "Scheduled time must be in the future", nil, "")
+	}
+
+	// Check recipients count
+	var recipientCount int64
+	if err := a.DB.Model(&models.BulkMessageRecipient{}).
+		Where("campaign_id = ? AND status = ?", id, models.MessageStatusPending).
+		Count(&recipientCount).Error; err != nil {
+		return r.SendErrorEnvelope(fasthttp.StatusInternalServerError, "Failed to verify recipients", nil, "")
+	}
+	if recipientCount == 0 {
+		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, "Campaign has no pending recipients to schedule", nil, "")
+	}
+
+	updates := map[string]any{
+		"status":       models.CampaignStatusScheduled,
+		"scheduled_at": scheduledAt,
+	}
+	if req.DelaySeconds > 0 {
+		updates["delay_seconds"] = req.DelaySeconds
+	}
+
+	if err := a.DB.Model(campaign).Updates(updates).Error; err != nil {
+		a.Log.Error("Failed to schedule campaign", "error", err)
+		return r.SendErrorEnvelope(fasthttp.StatusInternalServerError, "Failed to schedule campaign", nil, "")
+	}
+
+	a.Log.Info("Campaign scheduled", "campaign_id", id, "scheduled_at", scheduledAt)
+
+	return r.SendEnvelope(map[string]any{
+		"message":      "Campaign scheduled successfully",
+		"status":       models.CampaignStatusScheduled,
+		"scheduled_at": scheduledAt,
+	})
+}
+
+// UnscheduleCampaign cancels a scheduled campaign and returns it to draft
+func (a *App) UnscheduleCampaign(r *fastglue.Request) error {
+	orgID, err := a.getOrgID(r)
+	if err != nil {
+		return r.SendErrorEnvelope(fasthttp.StatusUnauthorized, "Unauthorized", nil, "")
+	}
+
+	id, err := parsePathUUID(r, "id", "campaign")
+	if err != nil {
+		return nil
+	}
+
+	campaign, err := findByIDAndOrg[models.BulkMessageCampaign](a.DB, r, id, orgID, "Campaign")
+	if err != nil {
+		return nil
+	}
+
+	if campaign.Status != models.CampaignStatusScheduled {
+		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, "Campaign is not scheduled", nil, "")
+	}
+
+	if err := a.DB.Model(campaign).Update("status", models.CampaignStatusDraft).Error; err != nil {
+		a.Log.Error("Failed to unschedule campaign", "error", err)
+		return r.SendErrorEnvelope(fasthttp.StatusInternalServerError, "Failed to cancel schedule", nil, "")
+	}
+
+	a.Log.Info("Campaign unscheduled", "campaign_id", id)
+
+	return r.SendEnvelope(map[string]any{
+		"message": "Campaign schedule cancelled",
+		"status":  models.CampaignStatusDraft,
 	})
 }
 

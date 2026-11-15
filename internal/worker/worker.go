@@ -165,6 +165,17 @@ func (w *Worker) HandleRecipientJob(ctx context.Context, job *queue.RecipientJob
 	// Check if campaign is complete (all recipients processed)
 	w.checkCampaignCompletion(ctx, job.CampaignID, job.OrganizationID)
 
+	// Apply pacing delay between messages to protect WhatsApp account quality rating
+	delaySec := campaign.DelaySeconds
+	if delaySec <= 0 {
+		delaySec = 1 // Safe default: at least 1 second delay between sends
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(time.Duration(delaySec) * time.Second):
+	}
+
 	return nil
 }
 

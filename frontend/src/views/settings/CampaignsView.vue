@@ -89,6 +89,7 @@ const {
 const statusOptions = computed(() => [
   { value: 'all', label: t('campaigns.allStatuses') },
   { value: 'draft', label: t('campaigns.draft') },
+  { value: 'scheduled', label: t('campaigns.scheduled', 'Scheduled') },
   { value: 'queued', label: t('campaigns.queued') },
   { value: 'processing', label: t('campaigns.processing') },
   { value: 'completed', label: t('campaigns.completed') },
@@ -226,6 +227,8 @@ function getStatusClass(status: string): string {
     case 'processing':
     case 'queued':
       return 'border-blue-600 text-blue-600'
+    case 'scheduled':
+      return 'border-amber-500 text-amber-500'
     case 'failed':
     case 'cancelled':
       return 'border-destructive text-destructive'

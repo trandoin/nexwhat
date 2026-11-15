@@ -283,6 +283,12 @@ func runServer(args []string) {
 	go slaProcessor.Start(slaCtx)
 	lo.Info("SLA processor started")
 
+	// Start Campaign scheduler (runs every 30 seconds)
+	campaignScheduler := handlers.NewCampaignScheduler(app, 30*time.Second)
+	schedCtx, schedCancel := context.WithCancel(context.Background())
+	go campaignScheduler.Start(schedCtx)
+	lo.Info("Campaign scheduler started")
+
 	// Start embedded workers
 	var workers []*worker.Worker
 	var workerCancel context.CancelFunc
@@ -327,6 +333,12 @@ func runServer(args []string) {
 	slaCancel()
 	slaProcessor.Stop()
 	lo.Info("SLA processor stopped")
+
+	// Stop Campaign scheduler
+	lo.Info("Stopping Campaign scheduler...")
+	schedCancel()
+	campaignScheduler.Stop()
+	lo.Info("Campaign scheduler stopped")
 
 	// Stop workers first
 	if workerCancel != nil {
@@ -694,6 +706,8 @@ func setupRoutes(g *fastglue.Fastglue, app *handlers.App, lo logf.Logger, basePa
 	g.PUT("/api/campaigns/{id}", app.UpdateCampaign)
 	g.DELETE("/api/campaigns/{id}", app.DeleteCampaign)
 	g.POST("/api/campaigns/{id}/start", app.StartCampaign)
+	g.POST("/api/campaigns/{id}/schedule", app.ScheduleCampaign)
+	g.POST("/api/campaigns/{id}/unschedule", app.UnscheduleCampaign)
 	g.POST("/api/campaigns/{id}/pause", app.PauseCampaign)
 	g.POST("/api/campaigns/{id}/cancel", app.CancelCampaign)
 	g.POST("/api/campaigns/{id}/retry-failed", app.RetryFailed)

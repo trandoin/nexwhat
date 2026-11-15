@@ -24,6 +24,7 @@ type BulkMessageCampaign struct {
 	ReadCount            int            `gorm:"default:0" json:"read_count"`
 	FailedCount          int            `gorm:"default:0" json:"failed_count"`
 	ScheduledAt          *time.Time     `json:"scheduled_at,omitempty"`
+	DelaySeconds         int            `gorm:"default:1" json:"delay_seconds"` // Delay between sending messages in seconds
 	StartedAt            *time.Time     `json:"started_at,omitempty"`
 	CompletedAt          *time.Time     `json:"completed_at,omitempty"`
 	CreatedBy            uuid.UUID      `gorm:"type:uuid;not null" json:"created_by"`

@@ -1,4 +1,4 @@
-nexwhat.vegitofresh.com {
+nexwhat.nexteir.in {
     header Cache-Control "no-cache, must-revalidate"
     reverse_proxy app:8080
 }

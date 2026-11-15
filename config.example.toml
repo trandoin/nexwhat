@@ -16,7 +16,7 @@ port = 8080
 read_timeout = 30
 write_timeout = 30
 base_path = ""  # Set to "/subpath" if behind nginx proxy pass
-allowed_origins = "https://nexwhat.vegitofresh.com"  # Comma-separated CORS origins
+allowed_origins = "https://nexwhat.nexteir.in"  # Comma-separated CORS origins
 
 [database]
 host = "db"  # Use "localhost" for local development
