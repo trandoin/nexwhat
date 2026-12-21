@@ -31,10 +31,14 @@ export interface User {
   role?: UserRole
   organization_id: string
   organization_name?: string
+  plan_tier?: string
+  subscription_status?: string
   settings?: UserSettings
   is_available?: boolean
   is_super_admin?: boolean
 }
+
+export type PlanFeature = 'core' | 'chatbot' | 'calling' | 'enterprise'
 
 export interface AuthState {
   user: User | null
@@ -45,10 +49,39 @@ export const useAuthStore = defineStore('auth', () => {
   const breakStartedAt = ref<string | null>(null)
 
   const isAuthenticated = computed(() => !!user.value)
+  const isSuperAdmin = computed(() => !!user.value?.is_super_admin)
   const userRole = computed(() => user.value?.role?.name || 'agent')
   const organizationId = computed(() => user.value?.organization_id || '')
   const userSettings = computed(() => user.value?.settings || {})
   const isAvailable = computed(() => user.value?.is_available ?? true)
+
+  // Live organization plan & subscription status from backend
+  const planTier = computed(() => (user.value?.plan_tier || 'none').toLowerCase())
+  const subscriptionStatus = computed(() => (user.value?.subscription_status || 'pending_payment').toLowerCase())
+
+  // Super admins always have full access; regular users require an active paid or admin-activated plan
+  const hasActivePlan = computed(() => {
+    if (isSuperAdmin.value) return true
+    if (subscriptionStatus.value !== 'active') return false
+    return ['starter', 'growth', 'pro'].includes(planTier.value)
+  })
+
+  function hasPlanFeature(feature?: PlanFeature): boolean {
+    if (!feature) return true
+    if (isSuperAdmin.value) return true
+    if (!hasActivePlan.value) return false
+    switch (feature) {
+      case 'core':
+        return true
+      case 'chatbot':
+      case 'calling':
+        return planTier.value === 'growth' || planTier.value === 'pro'
+      case 'enterprise':
+        return planTier.value === 'pro'
+      default:
+        return true
+    }
+  }
 
   function setAuth(authData: { user: User }) {
     user.value = authData.user
@@ -203,10 +236,15 @@ export const useAuthStore = defineStore('auth', () => {
     user,
     breakStartedAt,
     isAuthenticated,
+    isSuperAdmin,
     userRole,
     organizationId,
     userSettings,
     isAvailable,
+    planTier,
+    subscriptionStatus,
+    hasActivePlan,
+    hasPlanFeature,
     setAuth,
     clearAuth,
     restoreSession,

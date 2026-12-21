@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
+import { useAuthStore } from './auth'
 
 export interface SubscriptionPlan {
   id: 'starter' | 'growth' | 'pro'
@@ -121,9 +122,12 @@ export const usePlansStore = defineStore('plans', () => {
   }
 
   const currentActivePlan = computed(() => {
-    // Current org plan from localStorage or defaults to 'growth'
-    const orgTier = localStorage.getItem('nexwhat_current_org_plan') || 'growth'
-    return plans.value.find(p => p.id === orgTier) || plans.value[1] || DEFAULT_PLANS[1]
+    const authStore = useAuthStore()
+    const orgTier = authStore.planTier
+    if (!authStore.hasActivePlan || !orgTier || orgTier === 'none') {
+      return null
+    }
+    return plans.value.find(p => p.id === orgTier) || plans.value[0] || DEFAULT_PLANS[0]
   })
 
   function setOrgPlan(planId: 'starter' | 'growth' | 'pro') {

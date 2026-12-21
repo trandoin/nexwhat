@@ -136,3 +136,9 @@ udp_port_max = 10100          # WebRTC UDP port range end
 email = "admin@admin.com"
 password = "admin"
 full_name = "Admin"
+
+# Razorpay Payment Gateway (for automated plan subscriptions)
+# Can also be set via WHATOMATE_RAZORPAY__KEY_ID and WHATOMATE_RAZORPAY__KEY_SECRET
+[razorpay]
+# key_id = "rzp_live_xxxxxxxxxxxx"
+# key_secret = "xxxxxxxxxxxxxxxxxxxxxxxx"

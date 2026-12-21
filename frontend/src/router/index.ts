@@ -1,11 +1,12 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { useAuthStore } from '@/stores/auth'
+import { useAuthStore, type PlanFeature } from '@/stores/auth'
 
 // Permission-based route meta type
 declare module 'vue-router' {
   interface RouteMeta {
     requiresAuth?: boolean
     permission?: string // Resource permission required (e.g., 'analytics', 'chat')
+    planFeature?: PlanFeature
   }
 }
 
@@ -528,8 +529,37 @@ const navigationOrder = [
   ]}
 ]
 
+// Determine which plan tier feature is required for a protected route path
+function getRoutePlanFeature(path: string): PlanFeature | undefined {
+  // Billing and Profile are always accessible so unpaid users can purchase a plan or manage their profile
+  if (path === '/settings/billing' || path.startsWith('/settings/billing/') || path === '/profile') {
+    return undefined
+  }
+  if (path.startsWith('/chatbot') || path.startsWith('/settings/chatbot')) {
+    return 'chatbot'
+  }
+  if (path.startsWith('/calling')) {
+    return 'calling'
+  }
+  if (
+    path.startsWith('/settings/webhooks') ||
+    path.startsWith('/settings/api-keys') ||
+    path.startsWith('/settings/custom-actions') ||
+    path.startsWith('/settings/roles') ||
+    path.startsWith('/settings/sso')
+  ) {
+    return 'enterprise'
+  }
+  return 'core'
+}
+
 // Find the first accessible route for the user
 function getFirstAccessibleRoute(authStore: ReturnType<typeof useAuthStore>): string {
+  // Unpaid workspaces are routed straight to Billing to activate a plan
+  if (!authStore.hasActivePlan) {
+    return '/settings/billing'
+  }
+
   // If user is super admin or admin/owner, send directly to dashboard
   const roleName = authStore.user?.role?.name?.toLowerCase() || ''
   if (authStore.user?.is_super_admin || ['admin', 'owner', 'super admin', 'superadmin'].includes(roleName)) {
@@ -570,7 +600,7 @@ router.beforeEach((to, _from, next) => {
     to.meta.requiresAuth === false ||
     to.matched.some(record => record.meta?.requiresAuth === false)
 
-  // For login or register pages, if user is already authenticated, redirect to dashboard
+  // For login or register pages, if user is already authenticated, redirect to dashboard or billing
   if (authStore.isAuthenticated && (to.name === 'login' || to.name === 'register')) {
     return next({ path: getFirstAccessibleRoute(authStore) })
   }
@@ -583,6 +613,17 @@ router.beforeEach((to, _from, next) => {
   // Protected routes: redirect to login if not authenticated
   if (!authStore.isAuthenticated) {
     return next({ name: 'login', query: { redirect: to.fullPath } })
+  }
+
+  // Plan & subscription gating for protected routes (super admins bypass automatically via authStore)
+  const requiredFeature = to.meta.planFeature ?? getRoutePlanFeature(to.path)
+  if (requiredFeature) {
+    if (!authStore.hasActivePlan) {
+      return next({ path: '/settings/billing', query: { locked: 'true' } })
+    }
+    if (!authStore.hasPlanFeature(requiredFeature)) {
+      return next({ path: '/settings/billing', query: { upgrade: requiredFeature } })
+    }
   }
 
   // Check permission-based access for protected routes

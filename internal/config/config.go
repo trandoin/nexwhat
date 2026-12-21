@@ -29,6 +29,12 @@ type Config struct {
 	Cookie       CookieConfig       `koanf:"cookie"`
 	Calling      CallingConfig      `koanf:"calling"`
 	TTS          TTSConfig          `koanf:"tts"`
+	Razorpay     RazorpayConfig     `koanf:"razorpay"`
+}
+
+type RazorpayConfig struct {
+	KeyID     string `koanf:"key_id"`
+	KeySecret string `koanf:"key_secret"`
 }
 
 type TTSConfig struct {

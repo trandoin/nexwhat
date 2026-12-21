@@ -100,6 +100,14 @@ api.interceptors.response.use(
   async (error: AxiosError) => {
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean }
 
+    // Handle 402 Payment Required — redirect user to Billing page to activate plan
+    if (error.response?.status === 402) {
+      if (window.location.pathname !== '/settings/billing') {
+        window.location.href = '/settings/billing?locked=true'
+      }
+      return Promise.reject(error)
+    }
+
     // Skip token refresh logic for auth endpoints
     const isAuthEndpoint = originalRequest?.url?.startsWith('/auth/')
 
@@ -379,6 +387,21 @@ export const campaignsService = {
   },
   getMedia: (campaignId: string) =>
     api.get(`/campaigns/${campaignId}/media`, { responseType: 'arraybuffer' })
+}
+
+export const billingService = {
+  getSubscription: () => api.get('/billing/subscription'),
+  createRazorpayOrder: (data: { plan_tier: string; billing_cycle: 'monthly' | 'annual' }) =>
+    api.post('/billing/razorpay/order', data),
+  verifyRazorpayPayment: (data: {
+    razorpay_order_id: string
+    razorpay_payment_id: string
+    razorpay_signature: string
+    plan_tier: string
+    billing_cycle: 'monthly' | 'annual'
+  }) => api.post('/billing/razorpay/verify', data),
+  requestActivation: (data: { plan_tier: string; billing_cycle: 'monthly' | 'annual'; notes?: string }) =>
+    api.post('/billing/request-activation', data),
 }
 
 export const chatbotService = {

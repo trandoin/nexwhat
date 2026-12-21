@@ -103,6 +103,12 @@ func (a *App) Login(r *fastglue.Request) error {
 
 	a.setAuthCookies(r, accessToken, refreshToken)
 
+	// Populate organization subscription state for frontend gating
+	sub, orgName := a.getOrgSubscription(user.OrganizationID)
+	user.PlanTier = sub.PlanTier
+	user.SubscriptionStatus = sub.Status
+	user.OrganizationName = orgName
+
 	return r.SendEnvelope(CookieAuthResponse{
 		ExpiresIn: a.Config.JWT.AccessExpiryMins * 60,
 		User:      user,
@@ -152,11 +158,14 @@ func (a *App) Register(r *fastglue.Request) error {
 			return r.SendErrorEnvelope(fasthttp.StatusInternalServerError, "Failed to create account", nil, "")
 		}
 
-		// Provision tenant organization
+		// Provision tenant organization (starts locked until plan is purchased or activated by Super Admin)
 		org := models.Organization{
-			Name:     req.CompanyName,
-			Slug:     generateSlug(req.CompanyName),
-			Settings: models.JSONB{},
+			Name: req.CompanyName,
+			Slug: generateSlug(req.CompanyName),
+			Settings: models.JSONB{
+				"plan_tier": "none",
+				"status":    "pending_payment",
+			},
 		}
 		if err := tx.Create(&org).Error; err != nil {
 			tx.Rollback()
@@ -240,6 +249,9 @@ func (a *App) Register(r *fastglue.Request) error {
 		a.Log.Info("Self-service SaaS registration completed", "user_id", user.ID, "org_id", org.ID, "company", org.Name)
 
 		user.Role = &adminRole
+		user.PlanTier = "none"
+		user.SubscriptionStatus = "pending_payment"
+		user.OrganizationName = org.Name
 
 		accessToken, err := a.generateAccessToken(&user)
 		if err != nil {
@@ -389,6 +401,10 @@ func (a *App) Register(r *fastglue.Request) error {
 	a.Log.Info("Registration completed", "user_id", user.ID, "org_id", orgID)
 
 	user.Role = &defaultRole
+	sub, orgName := a.getOrgSubscription(user.OrganizationID)
+	user.PlanTier = sub.PlanTier
+	user.SubscriptionStatus = sub.Status
+	user.OrganizationName = orgName
 
 	accessToken, err := a.generateAccessToken(&user)
 	if err != nil {
@@ -619,6 +635,11 @@ func (a *App) SwitchOrg(r *fastglue.Request) error {
 	}
 
 	a.setAuthCookies(r, accessToken, refreshToken)
+
+	sub, orgName := a.getOrgSubscription(user.OrganizationID)
+	user.PlanTier = sub.PlanTier
+	user.SubscriptionStatus = sub.Status
+	user.OrganizationName = orgName
 
 	return r.SendEnvelope(CookieAuthResponse{
 		ExpiresIn: a.Config.JWT.AccessExpiryMins * 60,

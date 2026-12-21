@@ -120,6 +120,11 @@ type User struct {
 	SSOProvider   string `gorm:"size:50" json:"sso_provider,omitempty"`     // google, microsoft, github, facebook, custom
 	SSOProviderID string `gorm:"size:255" json:"sso_provider_id,omitempty"` // External user ID from provider
 
+	// Transient organization subscription info (populated on auth /me responses)
+	OrganizationName   string `gorm:"-" json:"organization_name,omitempty"`
+	PlanTier           string `gorm:"-" json:"plan_tier,omitempty"`
+	SubscriptionStatus string `gorm:"-" json:"subscription_status,omitempty"`
+
 	// Relations
 	Organization      *Organization      `gorm:"foreignKey:OrganizationID" json:"organization,omitempty"`
 	Role              *CustomRole        `gorm:"foreignKey:RoleID" json:"role,omitempty"`

@@ -577,6 +577,9 @@ func setupRoutes(g *fastglue.Fastglue, app *handlers.App, lo logf.Logger, basePa
 		})
 	}
 
+	// Subscription plan & tier enforcement middleware (runs after auth)
+	g.Before(app.PlanEnforcementMiddleware())
+
 	// Role-based access control middleware
 	g.Before(func(r *fastglue.Request) *fastglue.Request {
 		method := string(r.RequestCtx.Method())
@@ -597,6 +600,12 @@ func setupRoutes(g *fastglue.Fastglue, app *handlers.App, lo logf.Logger, basePa
 	g.PUT("/api/me/password", app.ChangePassword)
 	g.PUT("/api/me/availability", app.UpdateAvailability)
 	g.GET("/api/me/organizations", app.ListMyOrganizations)
+
+	// Subscription & Billing (always accessible so unpaid orgs can purchase a plan)
+	g.GET("/api/billing/subscription", app.GetBillingSubscription)
+	g.POST("/api/billing/razorpay/order", app.CreateRazorpayOrder)
+	g.POST("/api/billing/razorpay/verify", app.VerifyRazorpayPayment)
+	g.POST("/api/billing/request-activation", app.RequestPlanActivation)
 
 	// User Management (admin only - enforced by middleware)
 	g.GET("/api/users", app.ListUsers)

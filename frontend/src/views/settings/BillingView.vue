@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { usePlansStore, type SubscriptionPlan } from '@/stores/plans'
+import { usePlansStore, DEFAULT_PLANS, type SubscriptionPlan } from '@/stores/plans'
 import { useAuthStore } from '@/stores/auth'
-import { accountsService, contactsService, usersService } from '@/services/api'
+import { billingService } from '@/services/api'
 import {
   CreditCard,
   CheckCircle2,
@@ -27,7 +28,9 @@ import {
   Receipt,
   HelpCircle,
   RefreshCw,
-  Plus
+  Plus,
+  Lock,
+  Loader2
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card'
@@ -35,10 +38,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { toast } from 'vue-sonner'
 
 useI18n()
+const route = useRoute()
+const router = useRouter()
 const plansStore = usePlansStore()
 const authStore = useAuthStore()
 
-// Modals
+// Modals & processing states
 const isUpgradeModalOpen = ref(false)
 const isCompareModalOpen = ref(false)
 const isInvoiceModalOpen = ref(false)
@@ -46,13 +51,32 @@ const selectedTargetPlan = ref<SubscriptionPlan | null>(null)
 const isAnnualBilling = ref(true)
 const selectedInvoice = ref<any | null>(null)
 const isLoadingUsage = ref(false)
+const isProcessingPayment = ref(false)
+const razorpayEnabled = ref(false)
+const activationRequest = ref<any | null>(null)
+
+// Query flags for lock / upgrade prompts
+const isLockedRedirect = computed(() => route.query.locked === 'true' || route.query.welcome === 'true')
+const upgradeFeatureParam = computed(() => (route.query.upgrade as string) || '')
+const upgradeBannerText = computed(() => {
+  switch (upgradeFeatureParam.value) {
+    case 'chatbot':
+      return 'Visual Chatbot Builder, AI Contexts & Agent Transfers require the Growth or Pro Max plan.'
+    case 'calling':
+      return 'WhatsApp Voice Calling & Cloud IVR require the Growth or Pro Max plan.'
+    case 'enterprise':
+      return 'Webhooks, API Keys, Custom Actions, RBAC Roles & SSO require the Pro Max plan.'
+    default:
+      return ''
+  }
+})
 
 // Live usage telemetry
 const liveUsage = ref({
   phoneNumbersCount: 0,
   contactsCount: 0,
   agentsCount: 1,
-  conversationsCount: 420,
+  conversationsCount: 0,
   connectedWabaId: '',
   connectedPhone: '',
   hasConnectedAccount: false
@@ -61,69 +85,87 @@ const liveUsage = ref({
 // Current subscription details
 const subscriptionInfo = ref({
   cycle: 'annual' as 'monthly' | 'annual',
-  status: 'active',
-  renewalDate: '2027-08-28',
+  status: authStore.subscriptionStatus || 'pending_payment',
+  renewalDate: '—',
   billingEmail: computed(() => authStore.user?.email || 'admin@nexwhat.com'),
   gstin: '27AADCN9988K1ZP',
   paymentMethod: {
-    brand: 'Visa',
-    last4: '4092',
-    exp: '12/28'
+    brand: 'Razorpay',
+    last4: 'UPI / Card',
+    exp: 'Auto'
   }
 })
 
-// Active plan from store
+// Active plan from store (falls back to Starter display only for quota denominators when unpaid)
+const hasActivePlan = computed(() => authStore.hasActivePlan)
 const activePlan = computed(() => {
-  return plansStore.currentActivePlan
+  return plansStore.currentActivePlan || plansStore.plans[0] || DEFAULT_PLANS[0]
 })
 
-// Load live telemetry from active organization
+// Invoices history (loaded from backend)
+const invoices = ref<any[]>([])
+
+// Load live subscription & telemetry from backend /api/billing/subscription
 async function loadOrgTelemetry() {
   isLoadingUsage.value = true
   try {
-    // 1. Accounts
-    try {
-      const accRes = await accountsService.list()
-      const accList = accRes.data?.data || accRes.data || []
-      liveUsage.value.phoneNumbersCount = Array.isArray(accList) ? accList.length : 0
-      if (Array.isArray(accList) && accList.length > 0) {
-        const primary = accList[0]
-        liveUsage.value.connectedWabaId = primary.waba_id || primary.phone_number_id || 'waba_904820194829'
-        liveUsage.value.connectedPhone = primary.phone_number || primary.display_phone_number || '+91 98765 43210'
-        liveUsage.value.hasConnectedAccount = true
+    const res = await billingService.getSubscription()
+    const data = res.data?.data || res.data
+    if (data) {
+      subscriptionInfo.value.status = data.status || 'pending_payment'
+      subscriptionInfo.value.cycle = data.billing_cycle === 'monthly' ? 'monthly' : 'annual'
+      if (data.expires_at) {
+        subscriptionInfo.value.renewalDate = data.expires_at.slice(0, 10)
       }
-    } catch {
-      // Fallback
-    }
+      razorpayEnabled.value = !!data.razorpay_enabled
+      activationRequest.value = data.activation_request || null
 
-    // 2. Contacts count
-    try {
-      const contactRes = await contactsService.list({ limit: 1 })
-      const totalContacts = contactRes.data?.total || (Array.isArray(contactRes.data?.data) ? contactRes.data.data.length : 0)
-      liveUsage.value.contactsCount = totalContacts > 0 ? totalContacts : 1240
-    } catch {
-      liveUsage.value.contactsCount = 1240
-    }
+      if (Array.isArray(data.invoices)) {
+        invoices.value = data.invoices
+      }
 
-    // 3. Team Agents count
-    try {
-      const userRes = await usersService.list()
-      const userList = userRes.data?.data || userRes.data?.users || []
-      liveUsage.value.agentsCount = Array.isArray(userList) && userList.length > 0 ? userList.length : 1
-    } catch {
-      liveUsage.value.agentsCount = 1
+      if (data.usage) {
+        liveUsage.value.phoneNumbersCount = data.usage.phone_numbers_count || 0
+        liveUsage.value.contactsCount = data.usage.contacts_count || 0
+        liveUsage.value.agentsCount = data.usage.agents_count || 1
+        liveUsage.value.conversationsCount = data.usage.conversations_count || 0
+        liveUsage.value.hasConnectedAccount = !!data.usage.has_connected_account
+        liveUsage.value.connectedWabaId = data.usage.connected_waba_id || ''
+        liveUsage.value.connectedPhone = data.usage.connected_phone || ''
+      }
     }
   } catch (err) {
-    console.error('Failed to load telemetry', err)
+    console.error('Failed to load subscription telemetry', err)
   } finally {
     isLoadingUsage.value = false
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
   plansStore.refreshPlans()
-  loadOrgTelemetry()
+  await authStore.refreshUserData()
+  await loadOrgTelemetry()
+
+  // Auto-open plan selector for brand new signups or locked redirects without an active plan
+  if (!authStore.hasActivePlan && (route.query.welcome === 'true' || route.query.locked === 'true')) {
+    selectedTargetPlan.value = plansStore.plans[1] || DEFAULT_PLANS[1]
+  }
 })
+
+// Dynamically load Razorpay Checkout script
+function loadRazorpayScript(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if ((window as any).Razorpay) {
+      resolve(true)
+      return
+    }
+    const script = document.createElement('script')
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js'
+    script.onload = () => resolve(true)
+    script.onerror = () => resolve(false)
+    document.body.appendChild(script)
+  })
+}
 
 // Quota calculations
 const contactsPercent = computed(() => {
@@ -146,30 +188,8 @@ const conversationsPercent = computed(() => {
   return Math.min(100, Math.round((liveUsage.value.conversationsCount / max) * 100))
 })
 
-// Invoices history
-const invoices = ref([
-  {
-    id: 'INV-2026-0828',
-    date: '28 Aug 2026',
-    description: 'Growth Plan • Annual Billing',
-    amount: '₹5,748',
-    tax: '₹1,034 (18% IGST)',
-    total: '₹6,782',
-    status: 'paid'
-  },
-  {
-    id: 'INV-2025-0828',
-    date: '28 Aug 2025',
-    description: 'Starter Plan • Annual Billing',
-    amount: '₹2,868',
-    tax: '₹516 (18% IGST)',
-    total: '₹3,384',
-    status: 'paid'
-  }
-])
-
 function openUpgradeModal(plan?: SubscriptionPlan) {
-  selectedTargetPlan.value = plan || activePlan.value
+  selectedTargetPlan.value = plan || (hasActivePlan.value ? activePlan.value : (plansStore.plans[1] || DEFAULT_PLANS[1]))
   isUpgradeModalOpen.value = true
 }
 
@@ -177,13 +197,89 @@ function handleSelectPlan(plan: SubscriptionPlan) {
   selectedTargetPlan.value = plan
 }
 
-function handleConfirmPlanSwitch() {
+async function handleConfirmPlanSwitch() {
   if (!selectedTargetPlan.value) return
-  
-  plansStore.setOrgPlan(selectedTargetPlan.value.id)
-  plansStore.selectedPlanId = selectedTargetPlan.value.id
-  isUpgradeModalOpen.value = false
-  toast.success(`Successfully switched to ${selectedTargetPlan.value.name} Plan!`)
+  const targetPlan = selectedTargetPlan.value
+  const cycle: 'monthly' | 'annual' = isAnnualBilling.value ? 'annual' : 'monthly'
+
+  isProcessingPayment.value = true
+
+  try {
+    // If Razorpay is configured on server, open Razorpay Checkout
+    if (razorpayEnabled.value) {
+      const loaded = await loadRazorpayScript()
+      if (!loaded) {
+        toast.error('Failed to load Razorpay payment gateway. Please check your internet connection.')
+        return
+      }
+
+      const orderRes = await billingService.createRazorpayOrder({
+        plan_tier: targetPlan.id,
+        billing_cycle: cycle
+      })
+      const orderData = orderRes.data?.data || orderRes.data
+
+      const options = {
+        key: orderData.key_id,
+        amount: orderData.amount,
+        currency: orderData.currency || 'INR',
+        name: 'NexWhat',
+        description: `${targetPlan.name} Plan (${cycle === 'annual' ? 'Annual' : 'Monthly'})`,
+        order_id: orderData.order_id,
+        prefill: {
+          name: authStore.user?.full_name || '',
+          email: authStore.user?.email || ''
+        },
+        theme: {
+          color: '#10b981'
+        },
+        handler: async (response: any) => {
+          try {
+            await billingService.verifyRazorpayPayment({
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+              plan_tier: targetPlan.id,
+              billing_cycle: cycle
+            })
+
+            await authStore.refreshUserData()
+            await loadOrgTelemetry()
+            isUpgradeModalOpen.value = false
+            toast.success(`${targetPlan.name} Plan activated! All features are now unlocked.`)
+
+            if (isLockedRedirect.value || upgradeFeatureParam.value) {
+              router.push('/dashboard')
+            }
+          } catch (verifyErr: any) {
+            toast.error(verifyErr?.response?.data?.message || 'Payment verification failed. Please contact support.')
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            toast.info('Payment cancelled.')
+          }
+        }
+      }
+
+      const rzp = new (window as any).Razorpay(options)
+      rzp.open()
+    } else {
+      // Fallback: Submit manual activation request for Super Admin approval in Master Portal
+      await billingService.requestActivation({
+        plan_tier: targetPlan.id,
+        billing_cycle: cycle,
+        notes: `Requested ${targetPlan.name} (${cycle}) from Billing dashboard.`
+      })
+      await loadOrgTelemetry()
+      isUpgradeModalOpen.value = false
+      toast.success(`Activation request submitted for ${targetPlan.name} Plan! Our team will activate your workspace shortly.`)
+    }
+  } catch (err: any) {
+    toast.error(err?.response?.data?.message || 'Unable to process plan purchase. Please try again.')
+  } finally {
+    isProcessingPayment.value = false
+  }
 }
 
 function handleViewInvoice(inv: any) {
@@ -204,7 +300,61 @@ function handlePrintInvoice() {
 </script>
 
 <template>
-  <div class="space-y-6 pb-12 max-w-[1400px] mx-auto">
+  <div class="space-y-6 pb-12 max-w-[1400px] mx-auto px-4 sm:px-6 pt-6">
+    <!-- Unpaid / Plan Activation Required Banner -->
+    <div
+      v-if="!hasActivePlan"
+      class="rounded-2xl border border-amber-500/30 bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-amber-500/5 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl"
+    >
+      <div class="flex items-start gap-3.5">
+        <div class="h-11 w-11 rounded-2xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+          <Lock class="h-5 w-5" />
+        </div>
+        <div>
+          <h2 class="text-base font-bold text-white light:text-gray-900">
+            Activate Your Subscription Plan to Unlock NexWhat
+          </h2>
+          <p class="text-xs text-slate-300 light:text-gray-600 mt-1 max-w-2xl">
+            Your workspace is currently locked until a plan is purchased or activated by an administrator. Choose a plan below to unlock WhatsApp messaging, campaigns, templates, and analytics immediately.
+          </p>
+          <div
+            v-if="activationRequest"
+            class="mt-2.5 inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30"
+          >
+            <Clock class="h-3 w-3" />
+            Activation request pending for <span class="uppercase">{{ activationRequest.plan_tier }}</span> plan ({{ activationRequest.billing_cycle }})
+          </div>
+        </div>
+      </div>
+      <Button
+        class="bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-black font-bold text-xs gap-1.5 h-10 px-5 shrink-0 shadow-lg shadow-amber-500/20 border-0"
+        @click="openUpgradeModal()"
+      >
+        <Sparkles class="h-4 w-4" />
+        {{ razorpayEnabled ? 'Purchase & Activate Now' : 'Select Plan to Activate' }}
+      </Button>
+    </div>
+
+    <!-- Tier Upgrade Notice Banner (when redirected from a higher-tier feature) -->
+    <div
+      v-else-if="upgradeBannerText"
+      class="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+    >
+      <div class="flex items-center gap-3">
+        <Sparkles class="h-5 w-5 text-emerald-400 shrink-0" />
+        <p class="text-xs text-emerald-100 light:text-emerald-900 font-medium">
+          {{ upgradeBannerText }}
+        </p>
+      </div>
+      <Button
+        size="sm"
+        class="bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs shrink-0"
+        @click="openUpgradeModal()"
+      >
+        Upgrade Plan
+      </Button>
+    </div>
+
     <!-- Header with quick actions -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-white/[0.08] light:border-gray-200 pb-5">
       <div>
@@ -260,11 +410,21 @@ function handlePrintInvoice() {
               <div>
                 <div class="flex items-center gap-2">
                   <CardTitle class="text-xl text-white light:text-gray-900 font-bold">
-                    {{ activePlan.name }} Plan
+                    {{ hasActivePlan ? `${activePlan.name} Plan` : 'No Active Plan' }}
                   </CardTitle>
-                  <span class="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                  <span
+                    v-if="hasActivePlan"
+                    class="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
+                  >
                     <span class="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
                     Active Plan
+                  </span>
+                  <span
+                    v-else
+                    class="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30"
+                  >
+                    <Lock class="h-2.5 w-2.5" />
+                    Pending Activation
                   </span>
                 </div>
                 <CardDescription class="text-xs text-slate-400 light:text-gray-500 mt-1">
@@ -693,8 +853,16 @@ function handlePrintInvoice() {
           <Button variant="outline" size="sm" class="border-white/[0.1] text-slate-400 hover:text-white" @click="isUpgradeModalOpen = false">
             Cancel
           </Button>
-          <Button size="sm" class="bg-emerald-500 hover:bg-emerald-600 text-black font-bold shadow-lg shadow-emerald-500/20" @click="handleConfirmPlanSwitch">
-            Confirm & Update Subscription
+          <Button
+            size="sm"
+            :disabled="isProcessingPayment"
+            class="bg-emerald-500 hover:bg-emerald-600 text-black font-bold shadow-lg shadow-emerald-500/20 gap-1.5"
+            @click="handleConfirmPlanSwitch"
+          >
+            <Loader2 v-if="isProcessingPayment" class="h-3.5 w-3.5 animate-spin" />
+            <span>
+              {{ razorpayEnabled ? 'Pay with Razorpay & Activate' : 'Submit Plan Activation Request' }}
+            </span>
           </Button>
         </DialogFooter>
       </DialogContent>

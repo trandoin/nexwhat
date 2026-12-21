@@ -119,20 +119,24 @@ export const Organizations: React.FC = () => {
     }
   }
 
-  // Handle status toggle
+  // Handle status toggle (Super Admin can activate any unpaid/suspended org immediately)
   const handleStatusToggle = async (orgId: string) => {
     const current = orgs.find(o => o.id === orgId)
     const nextStatus = current?.status === 'active' ? 'suspended' : 'active'
+    const nextPlan = (nextStatus === 'active' && (!current?.plan_tier || current.plan_tier === 'none'))
+      ? 'starter'
+      : (current?.plan_tier || 'starter')
+
     setOrgs((prev) =>
-      prev.map((o) => (o.id === orgId ? { ...o, status: nextStatus } : o))
+      prev.map((o) => (o.id === orgId ? { ...o, status: nextStatus, plan_tier: nextPlan } : o))
     )
     if (selectedOrg && selectedOrg.id === orgId) {
       setSelectedOrg((prev) =>
-        prev ? { ...prev, status: nextStatus } : null
+        prev ? { ...prev, status: nextStatus, plan_tier: nextPlan } : null
       )
     }
     try {
-      await adminApi.updateOrganization(orgId, { status: nextStatus })
+      await adminApi.updateOrganization(orgId, { status: nextStatus, plan_tier: nextPlan })
     } catch (err) {
       console.warn('Backend status toggle fallback:', err)
     }
@@ -315,6 +319,7 @@ export const Organizations: React.FC = () => {
               >
                 <option value="all" className="bg-[#090b11]">All Statuses</option>
                 <option value="active" className="bg-[#090b11]">Active</option>
+                <option value="pending_payment" className="bg-[#090b11]">Pending Payment</option>
                 <option value="trial" className="bg-[#090b11]">Free Trial</option>
                 <option value="suspended" className="bg-[#090b11]">Suspended</option>
               </select>
@@ -325,6 +330,7 @@ export const Organizations: React.FC = () => {
                 className="px-3 py-2 text-xs bg-white/[0.03] border border-white/[0.08] rounded-xl text-slate-300 focus:outline-none focus:border-emerald-500/50"
               >
                 <option value="all" className="bg-[#090b11]">All Plans</option>
+                <option value="none" className="bg-[#090b11]">Unpaid (None)</option>
                 <option value="starter" className="bg-[#090b11]">Starter (₹299)</option>
                 <option value="growth" className="bg-[#090b11]">Growth (₹599)</option>
                 <option value="pro" className="bg-[#090b11]">Pro Max (₹999)</option>

@@ -10,7 +10,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Menu,
-  X
+  X,
+  Lock,
+  Sparkles
 } from 'lucide-vue-next'
 import NexWhatLogo from '@/components/common/NexWhatLogo.vue'
 import { wsService } from '@/services/websocket'
@@ -31,20 +33,26 @@ const isCollapsed = ref(false)
 const isMobileMenuOpen = ref(false)
 
 // Refresh user data and connect WebSocket on mount
-onMounted(() => {
+onMounted(async () => {
   if (authStore.isAuthenticated) {
-    // Fetch fresh permissions in background (non-destructive — interceptor handles 401)
-    authStore.refreshUserData()
-    contactsStore.fetchContacts()
+    // Fetch fresh permissions & subscription status from server
+    await authStore.refreshUserData()
 
-    wsService.connect(async () => {
-      try {
-        const resp = await authService.getWSToken()
-        return resp.data.data.token
-      } catch {
-        return null
-      }
-    })
+    // Only fetch contacts and connect WebSocket when workspace has an active plan
+    if (authStore.hasActivePlan) {
+      contactsStore.fetchContacts()
+
+      wsService.connect(async () => {
+        try {
+          const resp = await authService.getWSToken()
+          return resp.data.data.token
+        } catch {
+          return null
+        }
+      })
+    } else if (route.path !== '/settings/billing' && route.path !== '/profile') {
+      router.replace('/settings/billing?locked=true')
+    }
   }
 })
 
@@ -68,10 +76,18 @@ function filterItems(items: NavSection['items']) {
           ? route.name === 'chat' || route.name === 'chat-conversation'
           : route.path.startsWith(originalPath)
 
+      const isLocked = !!item.planFeature && !authStore.hasPlanFeature(item.planFeature)
+
       return {
         ...item,
         active: isActive,
-        children: filteredChildren && filteredChildren.length > 0 ? filteredChildren : undefined
+        locked: isLocked,
+        children: filteredChildren && filteredChildren.length > 0
+          ? filteredChildren.map(c => ({
+              ...c,
+              locked: !!c.planFeature && !authStore.hasPlanFeature(c.planFeature)
+            }))
+          : undefined
       }
     })
 }
@@ -185,24 +201,26 @@ const handleLogout = async () => {
             <div class="space-y-1">
               <template v-for="item in section.items" :key="item.path">
                 <RouterLink
-                  :to="item.path"
+                  :to="item.locked ? (authStore.hasActivePlan ? `/settings/billing?upgrade=${item.planFeature}` : '/settings/billing?locked=true') : item.path"
                   :class="[
                     'nav-active-indicator btn-press flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-all duration-200',
-                    item.active
-                      ? 'bg-gradient-to-r from-emerald-500/15 via-emerald-500/10 to-transparent text-emerald-300 font-semibold border-l-2 border-emerald-400 shadow-sm shadow-emerald-950/30 light:bg-emerald-50 light:text-emerald-700 light:border-emerald-600'
-                      : 'text-slate-400 hover:text-white hover:bg-white/[0.05] light:text-gray-600 light:hover:text-gray-900 light:hover:bg-gray-100',
+                    item.locked
+                      ? 'text-slate-500/70 hover:text-amber-300 hover:bg-amber-500/5 light:text-gray-400 light:hover:text-amber-600'
+                      : item.active
+                        ? 'bg-gradient-to-r from-emerald-500/15 via-emerald-500/10 to-transparent text-emerald-300 font-semibold border-l-2 border-emerald-400 shadow-sm shadow-emerald-950/30 light:bg-emerald-50 light:text-emerald-700 light:border-emerald-600'
+                        : 'text-slate-400 hover:text-white hover:bg-white/[0.05] light:text-gray-600 light:hover:text-gray-900 light:hover:bg-gray-100',
                     isCollapsed && 'md:justify-center md:px-2'
                   ]"
-                  :data-active="item.active"
+                  :data-active="item.active && !item.locked"
                   role="menuitem"
-                  :aria-current="item.active ? 'page' : undefined"
+                  :aria-current="item.active && !item.locked ? 'page' : undefined"
                   @click="isMobileMenuOpen = false"
                 >
                   <div class="relative shrink-0 flex items-center justify-center">
-                    <component :is="item.icon" :class="['h-4 w-4', item.active ? 'text-emerald-400' : 'text-slate-400']" aria-hidden="true" />
+                    <component :is="item.icon" :class="['h-4 w-4', item.locked ? 'text-slate-500/70' : (item.active ? 'text-emerald-400' : 'text-slate-400')]" aria-hidden="true" />
                     <!-- Green unread dot indicator on Chat icon -->
                     <span
-                      v-if="item.path === '/chat' && contactsStore.hasUnread"
+                      v-if="!item.locked && item.path === '/chat' && contactsStore.hasUnread"
                       class="absolute -top-1 -right-1 flex h-2.5 w-2.5"
                       title="Unread messages"
                     >
@@ -211,9 +229,15 @@ const handleLogout = async () => {
                     </span>
                   </div>
                   <span :class="isCollapsed && 'md:sr-only'">{{ $t(item.name) }}</span>
+                  <!-- Lock indicator for features not on current plan -->
+                  <Lock
+                    v-if="item.locked && !isCollapsed"
+                    class="ml-auto h-3.5 w-3.5 text-amber-500/80 shrink-0"
+                    :title="authStore.hasActivePlan ? 'Upgrade plan to unlock' : 'Purchase a plan to unlock'"
+                  />
                   <!-- Unread count badge on the right when expanded -->
                   <span
-                    v-if="item.path === '/chat' && contactsStore.hasUnread && !isCollapsed"
+                    v-else-if="item.path === '/chat' && contactsStore.hasUnread && !isCollapsed"
                     class="ml-auto inline-flex items-center justify-center rounded-full bg-emerald-500/20 px-2 py-0.5 text-[11px] font-semibold text-emerald-400 light:bg-emerald-100 light:text-emerald-700"
                   >
                     {{ contactsStore.totalUnreadCount }}
@@ -251,7 +275,7 @@ const handleLogout = async () => {
         <template v-for="section in bottomSections" :key="section.label">
           <template v-for="item in section.items" :key="item.path">
             <RouterLink
-              :to="item.path"
+              :to="!authStore.hasActivePlan && item.path === '/settings' ? '/settings/billing' : item.path"
               :class="[
                 'nav-active-indicator btn-press flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-all duration-200',
                 item.active
@@ -272,12 +296,14 @@ const handleLogout = async () => {
               <RouterLink
                 v-for="child in item.children"
                 :key="child.path"
-                :to="child.path"
+                :to="child.locked ? (authStore.hasActivePlan ? `/settings/billing?upgrade=${child.planFeature}` : '/settings/billing?locked=true') : child.path"
                 :class="[
                   'flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-all duration-200 ml-4',
-                  route.path === child.path
-                    ? 'bg-white/[0.06] text-white light:bg-gray-100 light:text-gray-900'
-                    : 'text-white/40 hover:text-white/70 hover:bg-white/[0.04] light:text-gray-400 light:hover:text-gray-700 light:hover:bg-gray-50'
+                  child.locked
+                    ? 'text-white/25 hover:text-amber-300 hover:bg-amber-500/5 light:text-gray-400'
+                    : route.path === child.path
+                      ? 'bg-white/[0.06] text-white light:bg-gray-100 light:text-gray-900'
+                      : 'text-white/40 hover:text-white/70 hover:bg-white/[0.04] light:text-gray-400 light:hover:text-gray-700 light:hover:bg-gray-50'
                 ]"
                 role="menuitem"
                 :aria-current="route.path === child.path ? 'page' : undefined"
@@ -285,6 +311,7 @@ const handleLogout = async () => {
               >
                 <component :is="child.icon" class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{{ $t(child.name) }}</span>
+                <Lock v-if="child.locked" class="ml-auto h-3 w-3 text-amber-500/80 shrink-0" />
               </RouterLink>
             </template>
           </template>
@@ -296,12 +323,34 @@ const handleLogout = async () => {
     </aside>
 
     <!-- Main content -->
-    <main id="main-content" class="flex-1 overflow-hidden pt-12 md:pt-0 bg-[#0a0a0b] light:bg-gray-50" role="main">
-      <RouterView v-slot="{ Component, route: viewRoute }">
-        <Transition name="page" mode="out-in">
-          <component :is="Component" :key="viewRoute.meta.stableKey ? String(viewRoute.name) : viewRoute.path" />
-        </Transition>
-      </RouterView>
+    <main id="main-content" class="flex-1 flex flex-col overflow-hidden pt-12 md:pt-0 bg-[#0a0a0b] light:bg-gray-50" role="main">
+      <!-- Unpaid / Plan Required Top Banner -->
+      <div
+        v-if="!authStore.hasActivePlan"
+        class="shrink-0 bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-amber-500/15 border-b border-amber-500/25 px-4 py-2.5 flex items-center justify-between gap-3 text-xs"
+      >
+        <div class="flex items-center gap-2 text-amber-200 light:text-amber-800">
+          <Lock class="h-3.5 w-3.5 text-amber-400 shrink-0" />
+          <span>
+            <strong>Plan Activation Required:</strong> Purchase a subscription plan to unlock WhatsApp messaging, campaigns, chatbots, and all workspace features.
+          </span>
+        </div>
+        <RouterLink
+          to="/settings/billing"
+          class="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-semibold px-3 py-1 text-xs transition-colors"
+        >
+          <Sparkles class="h-3 w-3" />
+          Choose Plan
+        </RouterLink>
+      </div>
+
+      <div class="flex-1 overflow-y-auto">
+        <RouterView v-slot="{ Component, route: viewRoute }">
+          <Transition name="page" mode="out-in">
+            <component :is="Component" :key="viewRoute.meta.stableKey ? String(viewRoute.name) : viewRoute.path" />
+          </Transition>
+        </RouterView>
+      </div>
       <ActiveCallPanel />
       <ScrollToTop />
     </main>

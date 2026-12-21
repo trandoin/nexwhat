@@ -98,11 +98,12 @@ const handleRegister = async () => {
         password: password.value
       })
     }
-    toast.success('Welcome to NexWhat! Your workspace is ready.')
+    toast.success('Welcome to NexWhat! Please select and activate a plan to unlock your workspace.')
+    const targetRoute = authStore.hasActivePlan ? '/dashboard' : '/settings/billing?welcome=true'
     try {
-      await router.push('/dashboard')
+      await router.push(targetRoute)
     } catch {
-      window.location.href = '/dashboard'
+      window.location.href = targetRoute
     }
   } catch (error: any) {
     const message = error.response?.data?.message || t('auth.registrationFailed')

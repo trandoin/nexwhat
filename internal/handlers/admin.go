@@ -78,15 +78,10 @@ func (a *App) GetAdminOverview(r *fastglue.Request) error {
 	orgResponses := make([]AdminOrgResponse, 0, len(orgs))
 
 	for _, org := range orgs {
-		plan := "growth"
-		status := "active"
+		sub := ExtractOrgSubscription(org.Settings)
+		plan := sub.PlanTier
+		status := sub.Status
 		if org.Settings != nil {
-			if p, ok := org.Settings["plan_tier"].(string); ok && p != "" {
-				plan = p
-			}
-			if s, ok := org.Settings["status"].(string); ok && s != "" {
-				status = s
-			}
 			if req, ok := org.Settings["assisted_setup_request"].(map[string]any); ok {
 				if reqStatus, _ := req["status"].(string); reqStatus == "pending" {
 					pendingRequestsCount++
@@ -104,7 +99,7 @@ func (a *App) GetAdminOverview(r *fastglue.Request) error {
 			case "pro":
 				proCount++
 				estimatedMRR += 999
-			default:
+			case "growth":
 				growthCount++
 				estimatedMRR += 599
 			}
@@ -114,7 +109,7 @@ func (a *App) GetAdminOverview(r *fastglue.Request) error {
 				starterCount++
 			case "pro":
 				proCount++
-			default:
+			case "growth":
 				growthCount++
 			}
 		}
@@ -372,6 +367,14 @@ func (a *App) UpdateAdminOrganization(r *fastglue.Request) error {
 	}
 	if req.Status != nil && *req.Status != "" {
 		org.Settings["status"] = *req.Status
+		if *req.Status == "active" {
+			// If super admin activates an unpaid org that still has plan_tier="none", default to starter
+			curPlan, _ := org.Settings["plan_tier"].(string)
+			if curPlan == "" || curPlan == "none" {
+				org.Settings["plan_tier"] = "starter"
+			}
+			delete(org.Settings, "plan_activation_request")
+		}
 	}
 
 	if err := a.DB.Save(&org).Error; err != nil {

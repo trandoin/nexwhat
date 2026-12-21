@@ -48,8 +48,11 @@ type UserResponse struct {
 	IsAvailable    bool         `json:"is_available"`
 	IsSuperAdmin   bool         `json:"is_super_admin"`
 	IsMember       bool         `json:"is_member"`
-	OrganizationID uuid.UUID    `json:"organization_id"`
-	Settings       models.JSONB `json:"settings,omitempty"`
+	OrganizationID     uuid.UUID    `json:"organization_id"`
+	OrganizationName   string       `json:"organization_name,omitempty"`
+	PlanTier           string       `json:"plan_tier,omitempty"`
+	SubscriptionStatus string       `json:"subscription_status,omitempty"`
+	Settings           models.JSONB `json:"settings,omitempty"`
 	CreatedAt      string       `json:"created_at"`
 	UpdatedAt      string       `json:"updated_at"`
 }
@@ -372,6 +375,12 @@ func (a *App) CreateUser(r *fastglue.Request) error {
 	a.logAudit(orgID, userID,
 		"user", user.ID, models.AuditActionCreated, nil, userAuditSnapshot(&user))
 
+	// Populate live organization subscription state
+	sub, orgName := a.getOrgSubscription(user.OrganizationID)
+	user.PlanTier = sub.PlanTier
+	user.SubscriptionStatus = sub.Status
+	user.OrganizationName = orgName
+
 	return r.SendEnvelope(userToResponse(user))
 }
 
@@ -544,6 +553,12 @@ func (a *App) UpdateUser(r *fastglue.Request) error {
 	a.logAudit(orgID, currentUserID,
 		"user", user.ID, models.AuditActionUpdated, oldSnap, userAuditSnapshot(&user))
 
+	// Populate live organization subscription state
+	sub, orgName := a.getOrgSubscription(user.OrganizationID)
+	user.PlanTier = sub.PlanTier
+	user.SubscriptionStatus = sub.Status
+	user.OrganizationName = orgName
+
 	return r.SendEnvelope(userToResponse(user))
 }
 
@@ -681,6 +696,12 @@ func (a *App) GetCurrentUser(r *fastglue.Request) error {
 			user.Role.Permissions = permissions
 		}
 	}
+
+	// Populate live organization subscription state
+	sub, orgName := a.getOrgSubscription(user.OrganizationID)
+	user.PlanTier = sub.PlanTier
+	user.SubscriptionStatus = sub.Status
+	user.OrganizationName = orgName
 
 	return r.SendEnvelope(userToResponse(user))
 }
@@ -828,8 +849,11 @@ func userToResponse(user models.User) UserResponse {
 		IsActive:       user.IsActive,
 		IsAvailable:    user.IsAvailable,
 		IsSuperAdmin:   user.IsSuperAdmin,
-		OrganizationID: user.OrganizationID,
-		Settings:       user.Settings,
+		OrganizationID:     user.OrganizationID,
+		OrganizationName:   user.OrganizationName,
+		PlanTier:           user.PlanTier,
+		SubscriptionStatus: user.SubscriptionStatus,
+		Settings:           user.Settings,
 		CreatedAt:      user.CreatedAt.Format("2006-01-02T15:04:05Z"),
 		UpdatedAt:      user.UpdatedAt.Format("2006-01-02T15:04:05Z"),
 	}

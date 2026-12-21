@@ -11,8 +11,8 @@ export interface Organization {
   id: string
   name: string
   slug?: string
-  status: 'active' | 'suspended' | 'trial'
-  plan_tier: 'starter' | 'growth' | 'pro'
+  status: 'active' | 'suspended' | 'trial' | 'pending_payment'
+  plan_tier: 'none' | 'starter' | 'growth' | 'pro'
   created_at: string
   members_count?: number
   contacts_count?: number
