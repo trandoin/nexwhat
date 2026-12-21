@@ -30,11 +30,26 @@ type Config struct {
 	Calling      CallingConfig      `koanf:"calling"`
 	TTS          TTSConfig          `koanf:"tts"`
 	Razorpay     RazorpayConfig     `koanf:"razorpay"`
+	SMTP         SMTPConfig         `koanf:"smtp"`
+	Admin        AdminConfig        `koanf:"admin"`
 }
 
 type RazorpayConfig struct {
 	KeyID     string `koanf:"key_id"`
 	KeySecret string `koanf:"key_secret"`
+}
+
+type SMTPConfig struct {
+	Host     string `koanf:"host"`
+	Port     int    `koanf:"port"`
+	Username string `koanf:"username"`
+	Password string `koanf:"password"`
+	From     string `koanf:"from"`
+	UseTLS   bool   `koanf:"use_tls"`
+}
+
+type AdminConfig struct {
+	SecretCode string `koanf:"secret_code"`
 }
 
 type TTSConfig struct {

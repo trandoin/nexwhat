@@ -110,6 +110,18 @@ const router = createRouter({
       meta: { requiresAuth: false }
     },
     {
+      path: '/articles',
+      name: 'articles',
+      component: () => import('@/views/pages/ArticlesView.vue'),
+      meta: { requiresAuth: false }
+    },
+    {
+      path: '/articles/:slug',
+      name: 'article-detail',
+      component: () => import('@/views/pages/ArticleDetailView.vue'),
+      meta: { requiresAuth: false }
+    },
+    {
       path: '/services/broadcast',
       name: 'service-broadcast',
       component: () => import('@/views/pages/services/BroadcastView.vue'),

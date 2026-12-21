@@ -531,7 +531,8 @@ func setupRoutes(g *fastglue.Fastglue, app *handlers.App, lo logf.Logger, basePa
 		// Skip auth for public routes
 		if path == "/health" || path == "/ready" ||
 			path == "/api/auth/login" || path == "/api/auth/register" || path == "/api/auth/refresh" ||
-			path == "/api/auth/logout" || path == "/api/webhook" || path == "/ws" {
+			path == "/api/auth/logout" || path == "/api/webhook" || path == "/ws" ||
+			path == "/api/admin/auth/request-otp" || path == "/api/admin/auth/verify-otp" || path == "/api/admin/auth/verify-passcode" {
 			return r
 		}
 		// Skip auth for SSO routes (they handle their own auth via state tokens)
@@ -576,6 +577,9 @@ func setupRoutes(g *fastglue.Fastglue, app *handlers.App, lo logf.Logger, basePa
 			return r
 		})
 	}
+
+	// Super Admin route guard (strictly enforces is_super_admin on /api/admin/*)
+	g.Before(app.RequireSuperAdminMiddleware())
 
 	// Subscription plan & tier enforcement middleware (runs after auth)
 	g.Before(app.PlanEnforcementMiddleware())
@@ -890,6 +894,11 @@ func setupRoutes(g *fastglue.Fastglue, app *handlers.App, lo logf.Logger, basePa
 	g.GET("/api/products/{id}", app.GetCatalogProduct)
 	g.PUT("/api/products/{id}", app.UpdateCatalogProduct)
 	g.DELETE("/api/products/{id}", app.DeleteCatalogProduct)
+
+	// Super Admin Authentication (Email OTP & Security Gate)
+	g.POST("/api/admin/auth/verify-passcode", app.VerifyAdminPasscode)
+	g.POST("/api/admin/auth/request-otp", app.RequestAdminOTP)
+	g.POST("/api/admin/auth/verify-otp", app.VerifyAdminOTP)
 
 	// Super Admin Master Portal
 	g.GET("/api/admin/overview", app.GetAdminOverview)

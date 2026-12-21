@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react'
 import { ShieldAlert, KeyRound, ArrowRight, Lock, CheckCircle2, Sparkles, RefreshCw } from 'lucide-react'
+import { apiClient } from '../services/api'
 
 interface SecretGateProps {
   children: React.ReactNode
 }
 
-const MASTER_SECRET_CODE = 'ADMIN9988'
 const STORAGE_KEY = 'nexwhat_master_unlocked'
 
 export const SecretGate: React.FC<SecretGateProps> = ({ children }) => {
@@ -16,44 +16,38 @@ export const SecretGate: React.FC<SecretGateProps> = ({ children }) => {
   const [successAnim, setSuccessAnim] = useState<boolean>(false)
 
   useEffect(() => {
+    // Strip any ?code=... query param from URL for security (never accept passcodes in URLs)
+    if (window.location.search) {
+      window.history.replaceState({}, document.title, window.location.pathname)
+    }
+
     // Check if previously unlocked in this browser session
     const unlocked = sessionStorage.getItem(STORAGE_KEY) === 'true'
     if (unlocked) {
       setIsUnlocked(true)
-      return
-    }
-
-    // Check if query parameter code is provided (e.g. /master-portal?code=ADMIN9988)
-    const params = new URLSearchParams(window.location.search)
-    const codeParam = params.get('code')
-    if (codeParam && codeParam.trim().toUpperCase() === MASTER_SECRET_CODE) {
-      sessionStorage.setItem(STORAGE_KEY, 'true')
-      setIsUnlocked(true)
-      // Clean up the URL query parameter
-      const cleanUrl = window.location.pathname
-      window.history.replaceState({}, document.title, cleanUrl)
     }
   }, [])
 
-  const handleVerify = (e: React.FormEvent) => {
+  const handleVerify = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
     setIsVerifying(true)
 
-    setTimeout(() => {
-      if (passcode.trim().toUpperCase() === MASTER_SECRET_CODE) {
-        setSuccessAnim(true)
-        setTimeout(() => {
-          sessionStorage.setItem(STORAGE_KEY, 'true')
-          setIsUnlocked(true)
-          setIsVerifying(false)
-        }, 600)
-      } else {
+    try {
+      await apiClient.post('/admin/auth/verify-passcode', {
+        passcode: passcode.trim()
+      })
+      setSuccessAnim(true)
+      setTimeout(() => {
+        sessionStorage.setItem(STORAGE_KEY, 'true')
+        setIsUnlocked(true)
         setIsVerifying(false)
-        setError('ACCESS DENIED: Invalid Master Security Code')
-        setPasscode('')
-      }
-    }, 400)
+      }, 450)
+    } catch (err: any) {
+      setIsVerifying(false)
+      setError(err?.response?.data?.message || 'ACCESS DENIED: Invalid Master Security Code')
+      setPasscode('')
+    }
   }
 
   if (isUnlocked) {

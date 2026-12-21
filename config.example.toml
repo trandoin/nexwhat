@@ -142,3 +142,18 @@ full_name = "Admin"
 [razorpay]
 # key_id = "rzp_live_xxxxxxxxxxxx"
 # key_secret = "xxxxxxxxxxxxxxxxxxxxxxxx"
+
+# SMTP Email Configuration (required for Super Admin Email OTP login)
+# Can also be set via WHATOMATE_SMTP__HOST, WHATOMATE_SMTP__PORT, etc.
+[smtp]
+# host = "smtp.gmail.com"
+# port = 587
+# username = "your-email@domain.com"
+# password = "your-app-password"
+# from = "NexWhat Security <noreply@nexteir.in>"
+# use_tls = true
+
+# Master Admin Portal Security
+# Can also be set via WHATOMATE_ADMIN__SECRET_CODE
+[admin]
+# secret_code = "CHANGE_ME_STRONG_PASSCODE"

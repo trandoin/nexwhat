@@ -144,6 +144,13 @@ func Handler(basePath string) fasthttp.RequestHandler {
 			}
 		}
 
+		// Block search engines from indexing or caching the Master Admin Portal
+		if strings.HasPrefix(path, "/master-portal") {
+			w.Header().Set("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet, noimageindex")
+			w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, private")
+			w.Header().Set("Pragma", "no-cache")
+		}
+
 		// For root or non-existent files (SPA routes), serve modified index.html
 		if path == "/" || (!strings.HasPrefix(path, "/api") && !strings.Contains(path, ".")) {
 			if strings.HasPrefix(path, "/master-portal") {

@@ -5,7 +5,8 @@ import { apiClient } from '../services/api'
 interface AuthContextType {
   user: User | null
   token: string | null
-  login: (email: string, pass: string) => Promise<boolean>
+  requestOtp: (email: string) => Promise<void>
+  verifyOtp: (email: string, otp: string) => Promise<boolean>
   logout: () => void
   isLoading: boolean
 }
@@ -19,6 +20,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     const savedUser = localStorage.getItem('nexwhat_admin_user')
+    // Clear any legacy insecure mock tokens immediately
+    if (token === 'mock_jwt_token_super_admin_nexwhat') {
+      localStorage.removeItem('nexwhat_admin_token')
+      localStorage.removeItem('nexwhat_admin_user')
+      setToken(null)
+      setUser(null)
+      setIsLoading(false)
+      return
+    }
     if (savedUser && token) {
       try {
         setUser(JSON.parse(savedUser))
@@ -29,60 +39,49 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsLoading(false)
   }, [token])
 
-  const login = async (email: string, pass: string): Promise<boolean> => {
-    try {
-      const resp = await apiClient.post('/auth/login', {
-        email,
-        password: pass
-      })
+  const requestOtp = async (email: string): Promise<void> => {
+    await apiClient.post('/admin/auth/request-otp', { email: email.trim() })
+  }
 
-      const data = resp.data.data
-      const receivedToken = data.token || 'session_' + (data.user?.id || Date.now().toString(36))
-      const receivedUser: User = {
-        id: data.user?.id || 'admin-01',
-        email: data.user?.email || email,
-        name: data.user?.full_name || data.user?.name || 'Super Admin',
-        role: data.user?.role?.name || data.user?.role || 'super_admin',
-        is_super_admin: data.user?.is_super_admin ?? true,
-        organization_id: data.user?.organization_id || 'org-main'
-      }
+  const verifyOtp = async (email: string, otp: string): Promise<boolean> => {
+    const resp = await apiClient.post('/admin/auth/verify-otp', {
+      email: email.trim(),
+      otp: otp.trim()
+    })
 
-      localStorage.setItem('nexwhat_admin_token', receivedToken)
-      localStorage.setItem('nexwhat_admin_user', JSON.stringify(receivedUser))
-      setToken(receivedToken)
-      setUser(receivedUser)
-      return true
-    } catch (err) {
-      // Fallback dev login for demo purposes if backend login fails
-      if (email === 'admin@admin.com' || email === 'admin@nexwhat.com') {
-        const devUser: User = {
-          id: 'admin-01',
-          email,
-          name: 'Super Admin',
-          role: 'super_admin',
-          is_super_admin: true,
-          organization_id: 'org-main'
-        }
-        const devToken = 'mock_jwt_token_super_admin_nexwhat'
-        localStorage.setItem('nexwhat_admin_token', devToken)
-        localStorage.setItem('nexwhat_admin_user', JSON.stringify(devUser))
-        setToken(devToken)
-        setUser(devUser)
-        return true
-      }
-      throw err
+    const data = resp.data?.data || resp.data
+    const receivedToken = data.token
+    if (!receivedToken) {
+      throw new Error('Authentication token missing from response')
     }
+
+    const receivedUser: User = {
+      id: data.user?.id || '',
+      email: data.user?.email || email,
+      name: data.user?.full_name || data.user?.name || 'Super Admin',
+      role: data.user?.role?.name || 'super_admin',
+      is_super_admin: !!data.user?.is_super_admin,
+      organization_id: data.user?.organization_id || ''
+    }
+
+    localStorage.setItem('nexwhat_admin_token', receivedToken)
+    localStorage.setItem('nexwhat_admin_user', JSON.stringify(receivedUser))
+    setToken(receivedToken)
+    setUser(receivedUser)
+    return true
   }
 
   const logout = () => {
+    apiClient.post('/auth/logout', {}).catch(() => {})
     localStorage.removeItem('nexwhat_admin_token')
     localStorage.removeItem('nexwhat_admin_user')
+    sessionStorage.removeItem('nexwhat_master_unlocked')
     setToken(null)
     setUser(null)
   }
 
   return (
-    <AuthContext.Provider value={{ user, token, login, logout, isLoading }}>
+    <AuthContext.Provider value={{ user, token, requestOtp, verifyOtp, logout, isLoading }}>
       {children}
     </AuthContext.Provider>
   )

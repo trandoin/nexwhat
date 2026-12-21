@@ -65,6 +65,7 @@ import { ExternalLink, Sparkles, ShieldCheck, Zap } from 'lucide-vue-next'
       <div>
         <h4 class="text-xs font-semibold text-white uppercase tracking-wider mb-3">Company & Legal</h4>
         <ul class="space-y-2 text-xs text-slate-400">
+          <li><RouterLink to="/articles" class="hover:text-emerald-400 transition-colors">WhatsApp Articles & Guides</RouterLink></li>
           <li><RouterLink to="/about" class="hover:text-emerald-400 transition-colors">About NexWhat</RouterLink></li>
           <li><a href="https://nexteir.in" target="_blank" rel="noopener noreferrer" class="hover:text-emerald-400 transition-colors inline-flex items-center gap-1">Nexteir (<span class="underline">nexteir.in</span>) <ExternalLink class="w-2.5 h-2.5 opacity-70" /></a></li>
           <li><RouterLink to="/whatsapp/privacy-policy" class="hover:text-emerald-400 transition-colors">Privacy Policy</RouterLink></li>

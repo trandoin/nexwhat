@@ -298,6 +298,7 @@ const industriesList = [
             <span>Zero Markup</span>
             <span class="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-bold">0%</span>
           </a>
+          <RouterLink to="/articles" class="px-3 py-2 rounded-lg hover:text-emerald-400 transition-colors">Articles</RouterLink>
           <RouterLink to="/about" class="px-3 py-2 rounded-lg hover:text-emerald-400 transition-colors">About Us</RouterLink>
         </nav>
 

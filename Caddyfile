@@ -1,4 +1,7 @@
 nexwhat.nexteir.in {
     header Cache-Control "no-cache, must-revalidate"
+    @masterPortal path /master-portal /master-portal/*
+    header @masterPortal X-Robots-Tag "noindex, nofollow, noarchive, nosnippet, noimageindex"
+    header @masterPortal Cache-Control "no-store, no-cache, must-revalidate, private"
     reverse_proxy app:8080
 }

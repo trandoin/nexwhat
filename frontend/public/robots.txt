@@ -1,0 +1,28 @@
+User-agent: *
+Allow: /
+Allow: /articles
+Allow: /articles/
+Allow: /services/
+Allow: /industries/
+Allow: /about
+Allow: /privacy
+Allow: /terms
+Allow: /refund
+Allow: /data-deletion
+
+# Strictly block Master Admin Portal, internal app pages, and API endpoints
+Disallow: /master-portal
+Disallow: /master-portal/
+Disallow: /api/
+Disallow: /dashboard
+Disallow: /chat
+Disallow: /campaigns
+Disallow: /chatbot
+Disallow: /calling
+Disallow: /templates
+Disallow: /flows
+Disallow: /analytics
+Disallow: /settings
+Disallow: /profile
+Disallow: /login
+Disallow: /register
