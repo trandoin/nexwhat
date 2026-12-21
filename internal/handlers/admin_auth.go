@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"math/big"
+	"net/mail"
 	"net/smtp"
 	"strings"
 	"time"
@@ -268,6 +269,12 @@ func (a *App) sendAdminOTPEmail(toEmail, fullName, otp string) error {
 		auth = smtp.PlainAuth("", cfg.Username, cfg.Password, cfg.Host)
 	}
 
+	// Extract bare email address for SMTP MAIL FROM envelope (required by Hostinger/RFC 5321)
+	envelopeFrom := cfg.From
+	if parsed, err := mail.ParseAddress(cfg.From); err == nil && parsed.Address != "" {
+		envelopeFrom = parsed.Address
+	}
+
 	// Port 465 uses implicit TLS; port 587 uses STARTTLS
 	if port == 465 {
 		tlsCfg := &tls.Config{ServerName: cfg.Host, MinVersion: tls.VersionTLS12}
@@ -286,7 +293,7 @@ func (a *App) sendAdminOTPEmail(toEmail, fullName, otp string) error {
 				return err
 			}
 		}
-		if err := client.Mail(cfg.From); err != nil {
+		if err := client.Mail(envelopeFrom); err != nil {
 			return err
 		}
 		if err := client.Rcpt(toEmail); err != nil {
@@ -305,5 +312,5 @@ func (a *App) sendAdminOTPEmail(toEmail, fullName, otp string) error {
 		return client.Quit()
 	}
 
-	return smtp.SendMail(addr, auth, cfg.From, []string{toEmail}, []byte(body))
+	return smtp.SendMail(addr, auth, envelopeFrom, []string{toEmail}, []byte(body))
 }
