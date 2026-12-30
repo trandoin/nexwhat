@@ -207,12 +207,12 @@ const selectedShortcuts = ref<string[]>([])
 
 // Shortcut registry
 const SHORTCUT_REGISTRY = computed(() => ({
-  chat: { label: t('dashboard.startChat'), to: '/chat', icon: MessageSquare, gradient: 'from-emerald-500 to-green-600' },
+  chat: { label: t('nav.chat'), to: '/chat', icon: MessageSquare, gradient: 'from-emerald-500 to-green-600' },
   campaigns: { label: t('nav.campaigns'), to: '/campaigns', icon: Megaphone, gradient: 'from-orange-500 to-amber-600' },
   templates: { label: t('nav.templates'), to: '/templates', icon: FileText, gradient: 'from-blue-500 to-cyan-600' },
   chatbot: { label: t('nav.chatbot'), to: '/chatbot', icon: Bot, gradient: 'from-purple-500 to-pink-600' },
   contacts: { label: t('nav.contacts'), to: '/settings/contacts', icon: Contact, gradient: 'from-cyan-500 to-blue-600' },
-  flows: { label: t('nav.flows'), to: '/flows', icon: Workflow, gradient: 'from-indigo-500 to-violet-600' },
+  flows: { label: t('nav.whatsappForms'), to: '/flows', icon: Workflow, gradient: 'from-indigo-500 to-violet-600' },
   transfers: { label: t('nav.transfers'), to: '/chatbot/transfers', icon: UserX, gradient: 'from-rose-500 to-red-600' },
   agentAnalytics: { label: t('nav.agentAnalytics'), to: '/analytics/agents', icon: BarChart3, gradient: 'from-teal-500 to-cyan-600' },
   metaInsights: { label: t('nav.metaInsights'), to: '/analytics/meta-insights', icon: LineChart, gradient: 'from-sky-500 to-blue-600' },
@@ -863,25 +863,6 @@ onMounted(() => {
               New Campaign
             </Button>
           </RouterLink>
-          <Button v-if="canCreateWidget" variant="outline" size="sm" @click="openAddWidgetDialog" class="bg-white/[0.04] border-white/[0.1] text-white/70 hover:bg-white/[0.08] hover:text-white light:bg-white light:border-gray-200 light:text-gray-700">
-            <Plus class="h-4 w-4 mr-2" />
-            {{ $t('dashboard.addWidget') }}
-          </Button>
-
-          <Button
-            v-if="canEditWidget && widgets.length > 1"
-            variant="outline"
-            size="sm"
-            @click="isDragMode = !isDragMode"
-            :class="[
-              isDragMode
-                ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/30 hover:text-emerald-300'
-                : 'bg-white/[0.04] border-white/[0.1] text-white/70 hover:bg-white/[0.08] hover:text-white light:bg-white light:border-gray-200 light:text-gray-700'
-            ]"
-          >
-            <GripVertical class="h-4 w-4 mr-2" />
-            {{ isDragMode ? $t('common.done') : $t('dashboard.editLayout') }}
-          </Button>
 
           <DateRangePicker
             v-model:selected-range="selectedRange"

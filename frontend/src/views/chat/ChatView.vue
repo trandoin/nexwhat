@@ -1939,14 +1939,44 @@ async function sendMediaMessage() {
       <!-- No Contact Selected -->
       <div
         v-if="!contactsStore.currentContact"
-        class="flex-1 flex items-center justify-center text-white/40 light:text-gray-500"
+        class="flex-1 flex items-center justify-center p-8 bg-[#090b10] light:bg-gray-50"
       >
-        <div class="text-center">
-          <div class="h-16 w-16 rounded-2xl bg-gradient-to-br from-emerald-500 to-green-600 flex items-center justify-center mx-auto mb-4 shadow-lg shadow-emerald-500/20">
-            <Send class="h-8 w-8 text-white" />
+        <div class="w-full max-w-md rounded-3xl border border-white/[0.07] light:border-gray-200 bg-[#0d111a]/90 light:bg-white p-8 text-center shadow-2xl space-y-5">
+          <div class="h-14 w-14 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center mx-auto shadow-lg shadow-emerald-500/20">
+            <Send class="h-6 w-6 text-black" />
           </div>
-          <h3 class="font-medium text-lg mb-1 text-white light:text-gray-900">{{ $t('chat.selectConversation') }}</h3>
-          <p class="text-sm text-white/50 light:text-gray-500">{{ $t('chat.chooseContact') }}</p>
+          <div>
+            <h3 class="font-bold text-lg text-white light:text-gray-900">{{ $t('chat.selectConversation') }}</h3>
+            <p class="text-xs text-slate-400 light:text-gray-500 mt-1">{{ $t('chat.chooseContact') }}</p>
+          </div>
+          <div class="grid grid-cols-3 gap-2.5 pt-1">
+            <div class="rounded-xl bg-white/[0.03] light:bg-gray-50 border border-white/[0.06] light:border-gray-200 p-3">
+              <div class="text-base font-bold text-white light:text-gray-900 font-mono">{{ contactsStore.contacts.length }}</div>
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 mt-0.5">All Chats</div>
+            </div>
+            <div class="rounded-xl bg-amber-500/10 border border-amber-500/20 p-3">
+              <div class="text-base font-bold text-amber-300 font-mono">{{ needsHumanCount }}</div>
+              <div class="text-[10px] uppercase tracking-wider text-amber-300/80 mt-0.5">Needs You</div>
+            </div>
+            <div class="rounded-xl bg-emerald-500/10 border border-emerald-500/20 p-3">
+              <div class="text-base font-bold text-emerald-300 font-mono">{{ aiActiveCount }}</div>
+              <div class="text-[10px] uppercase tracking-wider text-emerald-300/80 mt-0.5">AI Active</div>
+            </div>
+          </div>
+          <div class="flex items-center justify-center gap-2 pt-1">
+            <RouterLink
+              to="/agents"
+              class="px-3.5 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/25 text-xs font-semibold transition"
+            >
+              Manage AI Agents
+            </RouterLink>
+            <RouterLink
+              to="/knowledge-base"
+              class="px-3.5 py-2 rounded-xl bg-white/[0.04] border border-white/[0.1] text-slate-300 hover:text-white hover:bg-white/[0.08] text-xs font-semibold transition"
+            >
+              Knowledge Base
+            </RouterLink>
+          </div>
         </div>
       </div>
 
