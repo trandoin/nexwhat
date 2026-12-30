@@ -6,6 +6,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -33,7 +34,162 @@ var (
 	multiSpaceRe  = regexp.MustCompile(`\s+`)
 	wordTokenRe   = regexp.MustCompile(`[a-z0-9]{2,}`)
 	pdfAsciiRe    = regexp.MustCompile(`[A-Za-z0-9][A-Za-z0-9 ,.:;₹$%\-/()'"!?]{6,}`)
+	sitemapLocRe  = regexp.MustCompile(`(?is)<loc>\s*([^<\s]+)\s*</loc>`)
+	hrefLinkRe    = regexp.MustCompile(`(?i)href=["']([^"'#]+)["']`)
 )
+
+func isSkippableCrawlURL(raw string) bool {
+	lower := strings.ToLower(raw)
+	for _, ext := range []string{".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico", ".css", ".js", ".woff", ".woff2", ".ttf", ".zip", ".mp4", ".mp3", ".xml", ".json"} {
+		if strings.HasSuffix(lower, ext) {
+			return true
+		}
+	}
+	for _, skip := range []string{"/wp-json", "/wp-admin", "/cdn-cgi", "mailto:", "tel:", "javascript:"} {
+		if strings.Contains(lower, skip) {
+			return true
+		}
+	}
+	return false
+}
+
+func pagePriorityScore(u string) int {
+	lower := strings.ToLower(u)
+	keywords := []string{"pricing", "price", "plan", "service", "product", "course", "about", "faq", "contact", "feature", "policy", "refund", "shipping", "catalog", "menu"}
+	for _, kw := range keywords {
+		if strings.Contains(lower, kw) {
+			return 2
+		}
+	}
+	return 1
+}
+
+// fetchPageAsMarkdown uses Jina Reader (r.jina.ai) for JS-rendered clean Markdown with direct HTTP fallback.
+func (a *App) fetchPageAsMarkdown(ctx context.Context, pageURL string) string {
+	// 1. Try Jina Reader (handles React/Next.js/Vue/Shopify SPAs and returns clean LLM-ready Markdown)
+	jinaURL := "https://r.jina.ai/" + pageURL
+	reqCtx, cancel := context.WithTimeout(ctx, 18*time.Second)
+	defer cancel()
+
+	if jReq, err := http.NewRequestWithContext(reqCtx, http.MethodGet, jinaURL, nil); err == nil {
+		jReq.Header.Set("Accept", "text/markdown")
+		jReq.Header.Set("X-Return-Format", "markdown")
+		jReq.Header.Set("User-Agent", "NexWhat-KnowledgeBot/1.0")
+		client := &http.Client{Timeout: 18 * time.Second}
+		if resp, err := client.Do(jReq); err == nil {
+			defer resp.Body.Close()
+			if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+				bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
+				md := strings.TrimSpace(string(bodyBytes))
+				if len(md) >= 80 {
+					return md
+				}
+			}
+		}
+	}
+
+	// 2. Fallback: Direct SSRF-safe HTTP fetch + HTML text extraction
+	dReq, err := http.NewRequestWithContext(reqCtx, http.MethodGet, pageURL, nil)
+	if err != nil {
+		return ""
+	}
+	dReq.Header.Set("User-Agent", "NexWhat-KnowledgeBot/1.0")
+	resp, err := a.HTTPClient.Do(dReq)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 1024*1024))
+	cleaned := scriptStyleRe.ReplaceAllString(string(bodyBytes), " ")
+	cleaned = htmlTagRe.ReplaceAllString(cleaned, " ")
+	return strings.TrimSpace(multiSpaceRe.ReplaceAllString(cleaned, " "))
+}
+
+// discoverSitePages finds up to maxPages same-domain URLs via sitemap.xml and homepage links.
+func (a *App) discoverSitePages(ctx context.Context, startURL string, maxPages int) []string {
+	parsed, err := url.Parse(startURL)
+	if err != nil || parsed.Host == "" {
+		return []string{startURL}
+	}
+	if maxPages <= 1 {
+		return []string{startURL}
+	}
+
+	seen := map[string]bool{startURL: true}
+	candidates := []string{}
+
+	addCandidate := func(raw string) {
+		raw = strings.TrimSpace(raw)
+		if raw == "" || isSkippableCrawlURL(raw) {
+			return
+		}
+		u, err := parsed.Parse(raw)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+			return
+		}
+		if !strings.EqualFold(u.Host, parsed.Host) {
+			return
+		}
+		u.Fragment = ""
+		norm := strings.TrimRight(u.String(), "/")
+		if norm == "" || seen[norm] || seen[norm+"/"] {
+			return
+		}
+		seen[norm] = true
+		candidates = append(candidates, norm)
+	}
+
+	// 1. Check /sitemap.xml
+	smCtx, smCancel := context.WithTimeout(ctx, 6*time.Second)
+	sitemapURL := fmt.Sprintf("%s://%s/sitemap.xml", parsed.Scheme, parsed.Host)
+	if sReq, err := http.NewRequestWithContext(smCtx, http.MethodGet, sitemapURL, nil); err == nil {
+		sReq.Header.Set("User-Agent", "NexWhat-KnowledgeBot/1.0")
+		if resp, err := a.HTTPClient.Do(sReq); err == nil {
+			if resp.StatusCode == 200 {
+				b, _ := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
+				for _, m := range sitemapLocRe.FindAllStringSubmatch(string(b), 100) {
+					if len(m) > 1 {
+						addCandidate(m[1])
+					}
+				}
+			}
+			resp.Body.Close()
+		}
+	}
+	smCancel()
+
+	// 2. Also scan homepage links
+	hpCtx, hpCancel := context.WithTimeout(ctx, 6*time.Second)
+	if hReq, err := http.NewRequestWithContext(hpCtx, http.MethodGet, startURL, nil); err == nil {
+		hReq.Header.Set("User-Agent", "NexWhat-KnowledgeBot/1.0")
+		if resp, err := a.HTTPClient.Do(hReq); err == nil {
+			if resp.StatusCode == 200 {
+				b, _ := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
+				for _, m := range hrefLinkRe.FindAllStringSubmatch(string(b), 150) {
+					if len(m) > 1 {
+						addCandidate(m[1])
+					}
+				}
+			}
+			resp.Body.Close()
+		}
+	}
+	hpCancel()
+
+	// Sort candidates so key business pages (pricing, services, about, faq, contact) come first
+	sort.SliceStable(candidates, func(i, j int) bool {
+		return pagePriorityScore(candidates[i]) > pagePriorityScore(candidates[j])
+	})
+
+	result := []string{startURL}
+	for _, c := range candidates {
+		if len(result) >= maxPages {
+			break
+		}
+		result = append(result, c)
+	}
+	return result
+}
 
 func chunkDocumentText(text string, chunkSize, overlap int) []string {
 	text = strings.TrimSpace(text)
@@ -351,6 +507,7 @@ func (a *App) AddKnowledgeSource(r *fastglue.Request) error {
 		SourceType string `json:"source_type"` // url or text
 		SourceURL  string `json:"source_url"`
 		Content    string `json:"content"`
+		MaxPages   int    `json:"max_pages"` // for website multi-page crawling (1..15)
 	}
 	if err := a.decodeRequest(r, &req); err != nil {
 		return nil
@@ -365,7 +522,7 @@ func (a *App) AddKnowledgeSource(r *fastglue.Request) error {
 		}
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 
 	var extractedText string
@@ -379,20 +536,26 @@ func (a *App) AddKnowledgeSource(r *fastglue.Request) error {
 		if title == "" {
 			title = rawURL
 		}
-		httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
-		if err != nil {
-			return r.SendErrorEnvelope(fasthttp.StatusBadRequest, "Invalid URL", nil, "")
+		maxPages := req.MaxPages
+		if maxPages <= 0 {
+			maxPages = 8
 		}
-		httpReq.Header.Set("User-Agent", "NexWhat-KnowledgeBot/1.0")
-		resp, err := a.HTTPClient.Do(httpReq)
-		if err != nil {
-			return r.SendErrorEnvelope(fasthttp.StatusBadGateway, "Failed to fetch URL: "+err.Error(), nil, "")
+		if maxPages > 15 {
+			maxPages = 15
 		}
-		defer resp.Body.Close()
-		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 2*1024*1024))
-		cleaned := scriptStyleRe.ReplaceAllString(string(bodyBytes), " ")
-		cleaned = htmlTagRe.ReplaceAllString(cleaned, " ")
-		extractedText = strings.TrimSpace(multiSpaceRe.ReplaceAllString(cleaned, " "))
+
+		pages := a.discoverSitePages(ctx, rawURL, maxPages)
+		var sections []string
+		for _, pURL := range pages {
+			md := a.fetchPageAsMarkdown(ctx, pURL)
+			if len(md) >= 50 {
+				sections = append(sections, fmt.Sprintf("## Source Page: %s\n%s", pURL, md))
+			}
+		}
+		extractedText = strings.Join(sections, "\n\n---\n\n")
+		if strings.TrimSpace(extractedText) == "" {
+			return r.SendErrorEnvelope(fasthttp.StatusBadGateway, "Could not extract readable content from this website URL", nil, "")
+		}
 	} else {
 		extractedText = strings.TrimSpace(req.Content)
 		if extractedText == "" {

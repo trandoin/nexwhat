@@ -1334,7 +1334,7 @@ export const knowledgeRagService = {
       headers: { 'Content-Type': 'multipart/form-data' }
     })
   },
-  addSource: (data: { title?: string; source_type: 'url' | 'text'; source_url?: string; content?: string }) =>
+  addSource: (data: { title?: string; source_type: 'url' | 'text'; source_url?: string; content?: string; max_pages?: number }) =>
     api.post<KnowledgeDocumentItem>('/knowledge/text', data),
   delete: (id: string) => api.delete(`/knowledge/documents/${id}`),
   search: (query: string, top_k = 5) =>

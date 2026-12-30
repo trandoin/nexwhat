@@ -31,6 +31,7 @@ const dragActive = ref(false)
 // URL / Text state
 const urlTitle = ref('')
 const sourceUrl = ref('')
+const maxPages = ref(8)
 const textTitle = ref('')
 const textContent = ref('')
 const addingSource = ref(false)
@@ -105,9 +106,10 @@ async function submitUrl() {
     await knowledgeRagService.addSource({
       source_type: 'url',
       title: urlTitle.value.trim() || sourceUrl.value.trim(),
-      source_url: sourceUrl.value.trim()
+      source_url: sourceUrl.value.trim(),
+      max_pages: maxPages.value
     })
-    toast.value = { type: 'success', message: 'Website content scraped and indexed into your Vector RAG database.' }
+    toast.value = { type: 'success', message: `Website crawled (up to ${maxPages.value} pages via Jina Reader + Sitemap) and indexed into your Vector RAG database.` }
     urlTitle.value = ''
     sourceUrl.value = ''
     await loadDocuments()
@@ -312,17 +314,28 @@ onMounted(loadDocuments)
 
           <!-- Tab 2: Website URL -->
           <div v-else-if="activeTab === 'url'" class="space-y-3">
-            <input
-              v-model="urlTitle"
-              type="text"
-              placeholder="Title (e.g. Services & Pricing Page)"
-              class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/[0.1] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60"
-            />
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <input
+                v-model="urlTitle"
+                type="text"
+                placeholder="Title (e.g. Company Website & Pricing)"
+                class="sm:col-span-2 px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/[0.1] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60"
+              />
+              <select
+                v-model.number="maxPages"
+                class="px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/[0.1] text-xs text-white focus:outline-none focus:border-emerald-500/60"
+              >
+                <option :value="1">Single page only</option>
+                <option :value="5">Crawl up to 5 pages</option>
+                <option :value="8">Crawl up to 8 pages (Recommended)</option>
+                <option :value="15">Deep crawl up to 15 pages</option>
+              </select>
+            </div>
             <div class="flex flex-col sm:flex-row gap-3">
               <input
                 v-model="sourceUrl"
                 type="url"
-                placeholder="https://yourbusiness.com/pricing"
+                placeholder="https://yourbusiness.com"
                 class="flex-1 px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/[0.1] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60"
               />
               <button
@@ -332,9 +345,12 @@ onMounted(loadDocuments)
               >
                 <Loader2 v-if="addingSource" class="w-4 h-4 animate-spin" />
                 <Globe v-else class="w-4 h-4" />
-                {{ addingSource ? 'Scraping...' : 'Fetch & Index' }}
+                {{ addingSource ? 'Crawling Site...' : 'Crawl & Index' }}
               </button>
             </div>
+            <p class="text-[11px] text-slate-400">
+              Powered by Jina Reader + Sitemap Discovery — renders React, Next.js, Shopify &amp; WordPress sites into clean Markdown and prioritizes Pricing, Services, About &amp; FAQ pages.
+            </p>
           </div>
 
           <!-- Tab 3: Raw Text / Q&A -->
