@@ -404,6 +404,26 @@ export const billingService = {
     api.post('/billing/request-activation', data),
 }
 
+export const agentsService = {
+  list: () => api.get('/agents'),
+  get: (id: string) => api.get(`/agents/${id}`),
+  create: (data: any) => api.post('/agents', data),
+  update: (id: string, data: any) => api.put(`/agents/${id}`, data),
+  delete: (id: string) => api.delete(`/agents/${id}`),
+  generate: (data: { prompt: string; whatsapp_account?: string }) => api.post('/agents/generate', data),
+  refine: (id: string, instruction: string) => api.post(`/agents/${id}/refine`, { instruction }),
+  simulate: (id: string, data: { message: string; history: Array<{ role: string; text: string }>; found_fields: Record<string, string> }) =>
+    api.post(`/agents/${id}/simulate`, data),
+  toFlow: (id: string) => api.post(`/agents/${id}/to-flow`),
+  listConversations: () => api.get('/agents/conversations'),
+  setContactMode: (contactId: string, mode: 'ai_active' | 'human_active' | 'needs_human', agentId?: string) =>
+    api.post(`/contacts/${contactId}/agent-mode`, { mode, agent_id: agentId }),
+}
+
+export const dashboardOverviewService = {
+  getOverview: () => api.get('/dashboard/overview'),
+}
+
 export const chatbotService = {
   // Settings
   getSettings: () => api.get('/chatbot/settings'),
@@ -424,6 +444,8 @@ export const chatbotService = {
   createFlow: (data: any) => api.post('/chatbot/flows', data),
   updateFlow: (id: string, data: any) => api.put(`/chatbot/flows/${id}`, data),
   deleteFlow: (id: string) => api.delete(`/chatbot/flows/${id}`),
+  generateFlow: (prompt: string, currentGraph?: any) =>
+    api.post('/chatbot/flows/generate', { prompt, current_graph: currentGraph }),
 
   // AI Contexts
   listAIContexts: (params?: { search?: string; page?: number; limit?: number }) =>

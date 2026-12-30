@@ -18,6 +18,7 @@ import (
 	"github.com/shridarpatil/whatomate/internal/frontend"
 	"github.com/shridarpatil/whatomate/internal/handlers"
 	"github.com/shridarpatil/whatomate/internal/middleware"
+	"github.com/shridarpatil/whatomate/internal/models"
 	"github.com/shridarpatil/whatomate/internal/queue"
 	"github.com/shridarpatil/whatomate/internal/storage"
 	"github.com/shridarpatil/whatomate/internal/tts"
@@ -151,6 +152,11 @@ func runServer(args []string) {
 		lo.Fatal("Failed to connect to database", "error", err)
 	}
 	lo.Info("Connected to PostgreSQL")
+
+	// Ensure new Agentic & Campaign tables/columns exist safely without re-running full admin seeding
+	if err := db.AutoMigrate(&models.AIAgent{}, &models.AgentConversationState{}, &models.BulkMessageCampaign{}); err != nil {
+		lo.Warn("Incremental schema sync warning", "error", err)
+	}
 
 	// Run migrations if requested
 	if *migrate {
@@ -730,6 +736,25 @@ func setupRoutes(g *fastglue.Fastglue, app *handlers.App, lo logf.Logger, basePa
 	g.DELETE("/api/campaigns/{id}/recipients/{recipientId}", app.DeleteCampaignRecipient)
 	g.POST("/api/campaigns/{id}/media", app.UploadCampaignMedia)
 	g.GET("/api/campaigns/{id}/media", app.ServeCampaignMedia)
+
+	// AI Agents & Prompt-to-Playbook Studio
+	g.GET("/api/agents", app.ListAIAgents)
+	g.POST("/api/agents", app.CreateAIAgent)
+	g.POST("/api/agents/generate", app.GenerateAIAgentFromPrompt)
+	g.GET("/api/agents/conversations", app.ListAgentConversations)
+	g.GET("/api/agents/{id}", app.GetAIAgent)
+	g.PUT("/api/agents/{id}", app.UpdateAIAgent)
+	g.DELETE("/api/agents/{id}", app.DeleteAIAgent)
+	g.POST("/api/agents/{id}/refine", app.RefineAIAgentPlaybook)
+	g.POST("/api/agents/{id}/simulate", app.SimulateAIAgentChat)
+	g.POST("/api/agents/{id}/to-flow", app.ConvertAgentToFlow)
+	g.POST("/api/contacts/{id}/agent-mode", app.SetContactAgentMode)
+
+	// AI Workflow Builder Agent (Prompt -> Flow Graph v2)
+	g.POST("/api/chatbot/flows/generate", app.GenerateChatbotFlowFromPrompt)
+
+	// Fast Executive Dashboard Overview
+	g.GET("/api/dashboard/overview", app.GetDashboardExecutiveOverview)
 
 	// Chatbot Settings
 	g.GET("/api/chatbot/settings", app.GetChatbotSettings)

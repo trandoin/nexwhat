@@ -29,6 +29,7 @@ type CampaignRequest struct {
 	HeaderMediaID   string     `json:"header_media_id"`
 	ScheduledAt     *time.Time `json:"scheduled_at"`
 	DelaySeconds    int        `json:"delay_seconds"`
+	AIAgentID       *uuid.UUID `json:"ai_agent_id,omitempty"`
 }
 
 // CampaignResponse represents campaign in API responses
@@ -49,6 +50,7 @@ type CampaignResponse struct {
 	FailedCount         int                   `json:"failed_count"`
 	ScheduledAt         *time.Time            `json:"scheduled_at,omitempty"`
 	DelaySeconds        int                   `json:"delay_seconds"`
+	AIAgentID           *uuid.UUID            `json:"ai_agent_id,omitempty"`
 	StartedAt           *time.Time            `json:"started_at,omitempty"`
 	CompletedAt         *time.Time            `json:"completed_at,omitempty"`
 	CreatedByName       string                `json:"created_by_name,omitempty"`
@@ -183,6 +185,7 @@ func (a *App) CreateCampaign(r *fastglue.Request) error {
 		Status:          models.CampaignStatusDraft,
 		ScheduledAt:     req.ScheduledAt,
 		DelaySeconds:    req.DelaySeconds,
+		AIAgentID:       req.AIAgentID,
 		CreatedBy:       userID,
 		UpdatedByID:     &userID,
 	}
@@ -214,6 +217,7 @@ func (a *App) CreateCampaign(r *fastglue.Request) error {
 		FailedCount:         campaign.FailedCount,
 		ScheduledAt:         campaign.ScheduledAt,
 		DelaySeconds:        campaign.DelaySeconds,
+		AIAgentID:           campaign.AIAgentID,
 		CreatedAt:           campaign.CreatedAt,
 		UpdatedAt:           campaign.UpdatedAt,
 	})
@@ -307,6 +311,7 @@ func (a *App) UpdateCampaign(r *fastglue.Request) error {
 		"name":          req.Name,
 		"scheduled_at":  req.ScheduledAt,
 		"delay_seconds": req.DelaySeconds,
+		"ai_agent_id":   req.AIAgentID,
 		"updated_by_id": userID,
 	}
 
@@ -349,6 +354,7 @@ func (a *App) UpdateCampaign(r *fastglue.Request) error {
 		FailedCount:         campaign.FailedCount,
 		ScheduledAt:         campaign.ScheduledAt,
 		DelaySeconds:        campaign.DelaySeconds,
+		AIAgentID:           campaign.AIAgentID,
 		CreatedAt:           campaign.CreatedAt,
 		UpdatedAt:           campaign.UpdatedAt,
 	}

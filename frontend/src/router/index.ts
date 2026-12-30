@@ -266,6 +266,18 @@ const router = createRouter({
           meta: { permission: 'campaigns' }
         },
         {
+          path: 'agents',
+          name: 'agents',
+          component: () => import('@/views/agents/AgentsView.vue'),
+          meta: { permission: 'settings.chatbot', planFeature: 'chatbot' }
+        },
+        {
+          path: 'agents/:id',
+          name: 'agent-studio',
+          component: () => import('@/views/agents/AgentStudioView.vue'),
+          meta: { permission: 'settings.chatbot', planFeature: 'chatbot' }
+        },
+        {
           path: 'chatbot',
           name: 'chatbot',
           component: () => import('@/views/chatbot/ChatbotView.vue'),
@@ -565,7 +577,7 @@ function getRoutePlanFeature(path: string): PlanFeature | undefined {
   if (path === '/settings/billing' || path.startsWith('/settings/billing/') || path === '/profile') {
     return undefined
   }
-  if (path.startsWith('/chatbot') || path.startsWith('/settings/chatbot')) {
+  if (path.startsWith('/chatbot') || path.startsWith('/agents') || path.startsWith('/settings/chatbot')) {
     return 'chatbot'
   }
   if (path.startsWith('/calling')) {

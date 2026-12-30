@@ -34,7 +34,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
-import { api, widgetsService, type DashboardWidget, type WidgetData, type LayoutItem } from '@/services/api'
+import { api, widgetsService, dashboardOverviewService, type DashboardWidget, type WidgetData, type LayoutItem } from '@/services/api'
 import { useAuthStore } from '@/stores/auth'
 import {
   MessageSquare,
@@ -93,6 +93,45 @@ const lastTestMessageSent = ref<{ phone_number?: string; content?: string } | nu
 const showOnboardingHero = ref(true)
 const connectedAccount = ref<any | null>(null)
 const isCheckingAccount = ref(true)
+const execOverview = ref<{
+  today_sent: number
+  today_received: number
+  needs_human_count: number
+  agents: Array<{ id: string; name: string; status: string; chats_handled: number; needs_human_count: number }>
+  accounts_count: number
+}>({
+  today_sent: 0,
+  today_received: 0,
+  needs_human_count: 0,
+  agents: [],
+  accounts_count: 0
+})
+
+const greetingText = computed(() => {
+  const hr = new Date().getHours()
+  const name = authStore.user?.full_name?.split(' ')[0] || 'there'
+  if (hr < 12) return `Good morning, ${name}`
+  if (hr < 17) return `Good afternoon, ${name}`
+  return `Good evening, ${name}`
+})
+
+async function fetchExecOverview() {
+  try {
+    const res = await dashboardOverviewService.getOverview()
+    const data = res.data?.data || res.data
+    if (data) {
+      execOverview.value = {
+        today_sent: data.today_sent || 0,
+        today_received: data.today_received || 0,
+        needs_human_count: data.needs_human_count || 0,
+        agents: Array.isArray(data.agents) ? data.agents : [],
+        accounts_count: data.accounts_count || 0
+      }
+    }
+  } catch {
+    // Non-blocking executive summary
+  }
+}
 
 async function onWhatsAppConnected() {
   await fetchDashboardData()
@@ -609,7 +648,8 @@ const fetchDashboardData = async () => {
     await Promise.all([
       fetchWidgets(),
       fetchWidgetData(),
-      checkConnectedAccount()
+      checkConnectedAccount(),
+      fetchExecOverview()
     ])
     persistDashboardCache()
   } finally {
@@ -800,12 +840,29 @@ onMounted(() => {
           <LayoutDashboard class="h-4 w-4 text-white" />
         </div>
         <div class="flex-1">
-          <h1 class="text-xl font-semibold text-white light:text-gray-900">{{ $t('dashboard.title') }}</h1>
-          <p class="text-sm text-white/50 light:text-gray-500">{{ $t('dashboard.subtitle') }}</p>
+          <h1 class="text-xl font-semibold text-white light:text-gray-900">{{ greetingText }}</h1>
+          <p class="text-xs text-white/50 light:text-gray-500">
+            Today: {{ execOverview.today_sent }} sent • {{ execOverview.today_received }} received
+            <template v-if="execOverview.needs_human_count > 0">
+              • <RouterLink to="/chat" class="text-amber-400 font-semibold hover:underline">{{ execOverview.needs_human_count }} need human reply</RouterLink>
+            </template>
+          </p>
         </div>
 
-        <!-- Time Range Filter -->
+        <!-- Primary Quick Actions + Time Range Filter -->
         <div class="flex items-center gap-2">
+          <RouterLink to="/agents">
+            <Button variant="outline" size="sm" class="bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20 text-xs gap-1.5">
+              <Sparkles class="h-3.5 w-3.5" />
+              Build an Agent
+            </Button>
+          </RouterLink>
+          <RouterLink to="/campaigns/new">
+            <Button size="sm" class="bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs gap-1.5">
+              <Megaphone class="h-3.5 w-3.5" />
+              New Campaign
+            </Button>
+          </RouterLink>
           <Button v-if="canCreateWidget" variant="outline" size="sm" @click="openAddWidgetDialog" class="bg-white/[0.04] border-white/[0.1] text-white/70 hover:bg-white/[0.08] hover:text-white light:bg-white light:border-gray-200 light:text-gray-700">
             <Plus class="h-4 w-4 mr-2" />
             {{ $t('dashboard.addWidget') }}

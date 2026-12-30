@@ -168,6 +168,7 @@ func requiredFeatureForAPIPath(path string) string {
 
 	// Tier-specific feature paths
 	if strings.HasPrefix(path, "/api/chatbot") ||
+		strings.HasPrefix(path, "/api/agents") ||
 		strings.HasPrefix(path, "/api/transfers") ||
 		strings.HasPrefix(path, "/api/ai-contexts") {
 		return "chatbot"

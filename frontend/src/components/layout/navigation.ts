@@ -72,6 +72,13 @@ export const navigationSections: NavSection[] = [
     permissions: ['settings.chatbot', 'chatbot.keywords', 'flows.chatbot', 'chatbot.ai', 'transfers', 'campaigns', 'templates', 'flows.whatsapp'],
     items: [
       {
+        name: 'nav.aiAgents',
+        path: '/agents',
+        icon: Sparkles,
+        permission: 'settings.chatbot',
+        planFeature: 'chatbot'
+      },
+      {
         name: 'nav.chatbot',
         path: '/chatbot',
         icon: Bot,

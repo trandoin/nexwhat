@@ -7,7 +7,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useUsersStore } from '@/stores/users'
 import { useTransfersStore } from '@/stores/transfers'
 import { wsService } from '@/services/websocket'
-import { contactsService, chatbotService, messagesService, customActionsService, accountsService, cannedResponsesService, getRequestHeaders, type CustomAction, type ActionResult, type CannedResponse } from '@/services/api'
+import { contactsService, chatbotService, messagesService, customActionsService, accountsService, cannedResponsesService, agentsService, getRequestHeaders, type CustomAction, type ActionResult, type CannedResponse } from '@/services/api'
 import { useTagsStore } from '@/stores/tags'
 import { TagBadge } from '@/components/ui/tag-badge'
 import { getTagColorClass } from '@/lib/constants'
@@ -211,6 +211,59 @@ const executingActionId = ref<string | null>(null)
 
 // Tags filter state
 const isTagFilterOpen = ref(false)
+
+// AI Agent Inbox state (Needs You / AI Active / All)
+const agentFilterTab = ref<'all' | 'needs_human' | 'ai_active'>('all')
+const agentStatesByContact = ref<Record<string, any>>({})
+const needsHumanCount = ref(0)
+const aiActiveCount = ref(0)
+const isTogglingAgentMode = ref(false)
+
+async function loadAgentConversations() {
+  try {
+    const res = await agentsService.listConversations()
+    const data = res.data?.data || res.data
+    const map: Record<string, any> = {}
+    for (const s of (data?.states || [])) {
+      map[s.contact_id] = s
+    }
+    agentStatesByContact.value = map
+    needsHumanCount.value = data?.needs_human_count || 0
+    aiActiveCount.value = data?.ai_active_count || 0
+  } catch {
+    // Ignore if agents feature not enabled on plan
+  }
+}
+
+const displayedContacts = computed(() => {
+  const list = contactsStore.sortedContacts
+  if (agentFilterTab.value === 'all') return list
+  return list.filter((c) => agentStatesByContact.value[c.id]?.mode === agentFilterTab.value)
+})
+
+const currentContactAgentState = computed(() => {
+  const cid = contactsStore.currentContact?.id
+  return cid ? agentStatesByContact.value[cid] || null : null
+})
+
+async function toggleCurrentContactAgentMode() {
+  const cid = contactsStore.currentContact?.id
+  if (!cid || isTogglingAgentMode.value) return
+  const currentMode = currentContactAgentState.value?.mode
+  const nextMode = currentMode === 'ai_active' ? 'human_active' : 'ai_active'
+  isTogglingAgentMode.value = true
+  try {
+    const res = await agentsService.setContactMode(cid, nextMode, currentContactAgentState.value?.agent_id)
+    const updated = res.data?.data || res.data
+    agentStatesByContact.value = { ...agentStatesByContact.value, [cid]: updated }
+    loadAgentConversations()
+    toast.success(nextMode === 'human_active' ? 'You took over this conversation. AI Agent paused.' : 'Handed back to AI Agent.')
+  } catch {
+    toast.error('Failed to update AI Agent mode')
+  } finally {
+    isTogglingAgentMode.value = false
+  }
+}
 
 // Service window state
 const isServiceWindowExpired = computed(() => {
@@ -463,6 +516,7 @@ onMounted(async () => {
   }
 
   // Fetch available tags for filtering (if not already loaded)
+  loadAgentConversations()
   if (tagsStore.tags.length === 0) {
     tagsStore.fetchTags().catch(() => {})
   }
@@ -1775,6 +1829,42 @@ async function sendMediaMessage() {
             </PopoverContent>
           </Popover>
         </div>
+        <!-- Agent Triage Tabs: All / Needs You / AI Active -->
+        <div class="flex items-center gap-1 mt-2 bg-white/[0.03] light:bg-gray-100 p-0.5 rounded-lg border border-white/[0.06] light:border-gray-200">
+          <button
+            type="button"
+            @click="agentFilterTab = 'all'"
+            :class="[
+              'flex-1 py-1 px-2 rounded-md text-[11px] font-semibold transition-colors',
+              agentFilterTab === 'all' ? 'bg-white/10 text-white light:bg-white light:text-gray-900 shadow-sm' : 'text-white/50 hover:text-white light:text-gray-500'
+            ]"
+          >
+            All
+          </button>
+          <button
+            type="button"
+            @click="agentFilterTab = 'needs_human'"
+            :class="[
+              'flex-1 py-1 px-2 rounded-md text-[11px] font-semibold transition-colors flex items-center justify-center gap-1',
+              agentFilterTab === 'needs_human' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'text-white/50 hover:text-amber-300 light:text-gray-500'
+            ]"
+          >
+            Needs you
+            <span v-if="needsHumanCount > 0" class="px-1.5 py-0.2 rounded-full bg-amber-500 text-black text-[10px] font-bold">{{ needsHumanCount }}</span>
+          </button>
+          <button
+            type="button"
+            @click="agentFilterTab = 'ai_active'"
+            :class="[
+              'flex-1 py-1 px-2 rounded-md text-[11px] font-semibold transition-colors flex items-center justify-center gap-1',
+              agentFilterTab === 'ai_active' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'text-white/50 hover:text-emerald-300 light:text-gray-500'
+            ]"
+          >
+            AI Active
+            <span v-if="aiActiveCount > 0" class="px-1.5 py-0.2 rounded-full bg-emerald-500/30 text-emerald-300 text-[10px] font-bold">{{ aiActiveCount }}</span>
+          </button>
+        </div>
+
         <!-- Active tag filters -->
         <div v-if="contactsStore.selectedTags.length > 0" class="flex flex-wrap gap-1 mt-2">
           <TagBadge
@@ -1794,7 +1884,7 @@ async function sendMediaMessage() {
       <ScrollArea :ref="(el: any) => contactsScroll.scrollAreaRef.value = el" orientation="vertical" class="flex-1">
         <div class="py-1 w-full">
           <div
-            v-for="contact in contactsStore.sortedContacts"
+            v-for="contact in displayedContacts"
             :key="contact.id"
             :class="[
               'flex items-center gap-2 px-3 py-2 cursor-pointer hover:bg-white/[0.04] light:hover:bg-gray-50 transition-colors',
@@ -1912,6 +2002,26 @@ async function sendMediaMessage() {
               </TooltipTrigger>
               <TooltipContent>{{ $t('chat.resumeChatbot') }}</TooltipContent>
             </Tooltip>
+            <!-- AI Agent Takeover / Resume Toggle -->
+            <Button
+              v-if="currentContactAgentState"
+              variant="outline"
+              size="sm"
+              :disabled="isTogglingAgentMode"
+              :class="[
+                'h-7 px-2.5 text-[11px] font-semibold gap-1.5 mr-1',
+                currentContactAgentState.mode === 'needs_human'
+                  ? 'border-amber-500/50 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
+                  : currentContactAgentState.mode === 'ai_active'
+                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+                    : 'border-white/15 text-slate-300 hover:text-white'
+              ]"
+              @click="toggleCurrentContactAgentMode"
+            >
+              <Bot class="h-3.5 w-3.5" />
+              {{ currentContactAgentState.mode === 'ai_active' ? 'AI Active · Take Over' : (currentContactAgentState.mode === 'needs_human' ? 'Handed Over · Take Over' : 'Resume AI') }}
+            </Button>
+
             <!-- Custom Action Buttons -->
             <Tooltip v-for="action in customActions" :key="action.id">
               <TooltipTrigger as-child>

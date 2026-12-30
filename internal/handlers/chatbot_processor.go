@@ -244,6 +244,11 @@ func (a *App) processIncomingMessageFull(phoneNumberID string, msg IncomingTextM
 
 	a.Log.Info("Processing message", "text", messageText, "buttonID", buttonID, "from", msg.From)
 
+	// Priority 0: Autonomous Live AI Agent (if an active agent is assigned to this WhatsApp line or contact)
+	if a.HandleIncomingMessageForAIAgent(context.Background(), account.OrganizationID, contact, account, messageText) {
+		return
+	}
+
 	// Get or create active session for this contact
 	session, isNewSession := a.getOrCreateSession(account.OrganizationID, contact.ID, account.Name, msg.From, settings.SessionTimeoutMins)
 

@@ -1,0 +1,1111 @@
+package handlers
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/shridarpatil/whatomate/internal/flowgraph"
+	"github.com/shridarpatil/whatomate/internal/models"
+	"github.com/valyala/fasthttp"
+	"github.com/zerodha/fastglue"
+)
+
+// AgentPlaybookStep defines a single instruction or conditional step in an Agent's Playbook.
+type AgentPlaybookStep struct {
+	ID        string `json:"id"`
+	Kind      string `json:"kind"` // ask, do, conditional, handover
+	Condition string `json:"condition,omitempty"`
+	Title     string `json:"title"`
+	Detail    string `json:"detail,omitempty"`
+}
+
+// AgentFieldDef defines a structured piece of data the agent should extract from conversations.
+type AgentFieldDef struct {
+	Key         string `json:"key"`
+	Label       string `json:"label"`
+	Type        string `json:"type"` // text, phone, email, number, date
+	PromptHint  string `json:"prompt_hint,omitempty"`
+	Required    bool   `json:"required"`
+}
+
+// AgentPlaybook is the structured JSON stored in AIAgent.Playbook.
+type AgentPlaybook struct {
+	Goal            string              `json:"goal"`
+	Steps           []AgentPlaybookStep `json:"steps"`
+	FieldsToExtract []AgentFieldDef     `json:"fields_to_extract"`
+	Limits          []string            `json:"limits"`
+	Tone            string              `json:"tone"`         // formal, warm, casual
+	ReplyLength     string              `json:"reply_length"` // short, balanced, detailed
+	HandoverRules   []string            `json:"handover_rules"`
+	Greeting        string              `json:"greeting"`
+}
+
+func defaultPlaybookFromBrief(brief string) (string, AgentPlaybook) {
+	lower := strings.ToLower(brief)
+	name := "WhatsApp Sales & Support Assistant"
+	goal := strings.TrimSpace(brief)
+	if goal == "" {
+		goal = "Assist incoming WhatsApp customers, answer product/service questions, collect contact details, and hand over complex requests to a human."
+	}
+
+	fields := []AgentFieldDef{
+		{Key: "customer_name", Label: "Customer Name", Type: "text", PromptHint: "What is your name?", Required: true},
+		{Key: "mobile_number", Label: "Mobile Number", Type: "phone", PromptHint: "What is your mobile number?", Required: true},
+		{Key: "requirement", Label: "Requirement", Type: "text", PromptHint: "What are you looking for?", Required: true},
+	}
+
+	switch {
+	case strings.Contains(lower, "real estate") || strings.Contains(lower, "flat") || strings.Contains(lower, "property"):
+		name = "Real Estate Enquiry Assistant"
+		fields = []AgentFieldDef{
+			{Key: "customer_name", Label: "Customer Name", Type: "text", PromptHint: "May I know your name?", Required: true},
+			{Key: "flat_size", Label: "Flat / Property Type", Type: "text", PromptHint: "Are you looking for 2 BHK, 3 BHK, or a plot?", Required: true},
+			{Key: "budget", Label: "Budget", Type: "text", PromptHint: "What is your approximate budget?", Required: true},
+			{Key: "visit_date", Label: "Preferred Site Visit", Type: "date", PromptHint: "When would you like to schedule a site visit?", Required: false},
+		}
+	case strings.Contains(lower, "clinic") || strings.Contains(lower, "doctor") || strings.Contains(lower, "dental") || strings.Contains(lower, "hospital"):
+		name = "Clinic Appointment Assistant"
+		fields = []AgentFieldDef{
+			{Key: "patient_name", Label: "Patient Name", Type: "text", PromptHint: "What is the patient's full name?", Required: true},
+			{Key: "mobile_number", Label: "Mobile Number", Type: "phone", PromptHint: "What is your contact number?", Required: true},
+			{Key: "preferred_slot", Label: "Preferred Slot", Type: "text", PromptHint: "Which day and time slot works best?", Required: true},
+		}
+	case strings.Contains(lower, "coach") || strings.Contains(lower, "course") || strings.Contains(lower, "class") || strings.Contains(lower, "school"):
+		name = "Admissions & Coaching Counsellor"
+		fields = []AgentFieldDef{
+			{Key: "student_name", Label: "Student Name", Type: "text", PromptHint: "What is the student's name?", Required: true},
+			{Key: "course_interest", Label: "Course / Class", Type: "text", PromptHint: "Which course or batch are you interested in?", Required: true},
+			{Key: "mobile_number", Label: "Phone Number", Type: "phone", PromptHint: "Please share your WhatsApp/phone number.", Required: true},
+		}
+	case strings.Contains(lower, "toy") || strings.Contains(lower, "d2c") || strings.Contains(lower, "store") || strings.Contains(lower, "shop") || strings.Contains(lower, "ecommerce") || strings.Contains(lower, "order"):
+		name = "D2C Store & Order Assistant"
+		fields = []AgentFieldDef{
+			{Key: "customer_name", Label: "Customer Name", Type: "text", PromptHint: "What is your name?", Required: true},
+			{Key: "product_interest", Label: "Product Interest", Type: "text", PromptHint: "Which product or category are you looking for?", Required: true},
+			{Key: "delivery_address", Label: "Delivery Address", Type: "text", PromptHint: "What is your delivery city / pincode?", Required: false},
+		}
+	}
+
+	fieldLabels := make([]string, 0, len(fields))
+	for _, f := range fields {
+		fieldLabels = append(fieldLabels, f.Label)
+	}
+
+	pb := AgentPlaybook{
+		Goal: goal,
+		Greeting: fmt.Sprintf("Hi! Welcome to %s. How can I help you today?", name),
+		Steps: []AgentPlaybookStep{
+			{ID: "step_1", Kind: "do", Title: "Greet the customer warmly and understand their request", Detail: "Keep the first reply concise and friendly."},
+			{ID: "step_2", Kind: "ask", Title: "Collect key details: " + strings.Join(fieldLabels, ", "), Detail: "Ask naturally one or two questions at a time without overwhelming the user."},
+			{ID: "step_3", Kind: "conditional", Condition: "customer asks about pricing, catalog, or availability", Title: "Share accurate details from Knowledge Library and recommend the best option"},
+			{ID: "step_4", Kind: "handover", Condition: "customer asks for a custom quote, discount, refund, or human agent", Title: "Hand over smoothly to a human team member in Conversations"},
+		},
+		FieldsToExtract: fields,
+		Limits: []string{
+			"Never promise discounts or timelines not explicitly stated in the business knowledge base",
+			"Never fabricate order statuses, prices, or policy terms",
+			"Immediately stop messaging if the customer replies STOP or asks to opt out",
+		},
+		Tone:        "warm",
+		ReplyLength: "balanced",
+		HandoverRules: []string{
+			"Customer asks for a custom order, refund, or complex support",
+			"Customer explicitly asks to speak with a human agent",
+		},
+	}
+
+	return name, pb
+}
+
+// resolveOrgLLMConfig finds the best available LLM provider & API key for an organization.
+func (a *App) resolveOrgLLMConfig(orgID uuid.UUID) (provider, model, apiKey string) {
+	var settings models.ChatbotSettings
+	if err := a.DB.Where("organization_id = ?", orgID).First(&settings).Error; err == nil {
+		if settings.AI.APIKey != "" {
+			p := strings.ToLower(string(settings.AI.Provider))
+			m := settings.AI.Model
+			if m == "" {
+				switch p {
+				case "google", "gemini":
+					m = "gemini-2.0-flash"
+				case "anthropic":
+					m = "claude-3-5-sonnet-latest"
+				default:
+					p = "openai"
+					m = "gpt-4o-mini"
+				}
+			}
+			return p, m, settings.AI.APIKey
+		}
+	}
+
+	if a.Config.AI.GoogleKey != "" {
+		return "google", "gemini-2.0-flash", a.Config.AI.GoogleKey
+	}
+	if a.Config.AI.OpenAIKey != "" {
+		return "openai", "gpt-4o-mini", a.Config.AI.OpenAIKey
+	}
+	if a.Config.AI.AnthropicKey != "" {
+		return "anthropic", "claude-3-5-sonnet-latest", a.Config.AI.AnthropicKey
+	}
+	return "", "", ""
+}
+
+// callAgentLLM executes a prompt against OpenAI, Gemini, or Anthropic and returns the text response.
+func (a *App) callAgentLLM(ctx context.Context, orgID uuid.UUID, systemPrompt, userPrompt string, expectJSON bool) (string, error) {
+	provider, model, apiKey := a.resolveOrgLLMConfig(orgID)
+	if apiKey == "" {
+		return "", fmt.Errorf("no AI provider key configured")
+	}
+
+	client := &http.Client{Timeout: 35 * time.Second}
+
+	switch provider {
+	case "google", "gemini":
+		url := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s", model, apiKey)
+		genCfg := map[string]any{"temperature": 0.3, "maxOutputTokens": 2048}
+		if expectJSON {
+			genCfg["responseMimeType"] = "application/json"
+		}
+		payload := map[string]any{
+			"systemInstruction": map[string]any{
+				"parts": []map[string]string{{"text": systemPrompt}},
+			},
+			"contents": []map[string]any{
+				{"role": "user", "parts": []map[string]string{{"text": userPrompt}}},
+			},
+			"generationConfig": genCfg,
+		}
+		bodyBytes, _ := json.Marshal(payload)
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(bodyBytes))
+		if err != nil {
+			return "", err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := client.Do(req)
+		if err != nil {
+			return "", err
+		}
+		defer resp.Body.Close()
+		raw, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode >= 300 {
+			return "", fmt.Errorf("gemini error (%d): %s", resp.StatusCode, string(raw))
+		}
+		var parsed struct {
+			Candidates []struct {
+				Content struct {
+					Parts []struct {
+						Text string `json:"text"`
+					} `json:"parts"`
+				} `json:"content"`
+			} `json:"candidates"`
+		}
+		if err := json.Unmarshal(raw, &parsed); err != nil || len(parsed.Candidates) == 0 || len(parsed.Candidates[0].Content.Parts) == 0 {
+			return "", fmt.Errorf("empty gemini response")
+		}
+		return parsed.Candidates[0].Content.Parts[0].Text, nil
+
+	case "anthropic":
+		payload := map[string]any{
+			"model":      model,
+			"max_tokens": 2048,
+			"system":     systemPrompt,
+			"messages":   []map[string]string{{"role": "user", "content": userPrompt}},
+		}
+		bodyBytes, _ := json.Marshal(payload)
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.anthropic.com/v1/messages", bytes.NewReader(bodyBytes))
+		if err != nil {
+			return "", err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("x-api-key", apiKey)
+		req.Header.Set("anthropic-version", "2023-06-01")
+		resp, err := client.Do(req)
+		if err != nil {
+			return "", err
+		}
+		defer resp.Body.Close()
+		raw, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode >= 300 {
+			return "", fmt.Errorf("anthropic error (%d): %s", resp.StatusCode, string(raw))
+		}
+		var parsed struct {
+			Content []struct {
+				Text string `json:"text"`
+			} `json:"content"`
+		}
+		if err := json.Unmarshal(raw, &parsed); err != nil || len(parsed.Content) == 0 {
+			return "", fmt.Errorf("empty anthropic response")
+		}
+		return parsed.Content[0].Text, nil
+
+	default: // OpenAI
+		payload := map[string]any{
+			"model": model,
+			"messages": []map[string]string{
+				{"role": "system", "content": systemPrompt},
+				{"role": "user", "content": userPrompt},
+			},
+			"temperature": 0.3,
+		}
+		if expectJSON {
+			payload["response_format"] = map[string]string{"type": "json_object"}
+		}
+		bodyBytes, _ := json.Marshal(payload)
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.openai.com/v1/chat/completions", bytes.NewReader(bodyBytes))
+		if err != nil {
+			return "", err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+apiKey)
+		resp, err := client.Do(req)
+		if err != nil {
+			return "", err
+		}
+		defer resp.Body.Close()
+		raw, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode >= 300 {
+			return "", fmt.Errorf("openai error (%d): %s", resp.StatusCode, string(raw))
+		}
+		var parsed struct {
+			Choices []struct {
+				Message struct {
+					Content string `json:"content"`
+				} `json:"message"`
+			} `json:"choices"`
+		}
+		if err := json.Unmarshal(raw, &parsed); err != nil || len(parsed.Choices) == 0 {
+			return "", fmt.Errorf("empty openai response")
+		}
+		return parsed.Choices[0].Message.Content, nil
+	}
+}
+
+func extractJSONBlock(raw string) string {
+	s := strings.TrimSpace(raw)
+	if strings.HasPrefix(s, "```") {
+		if idx := strings.Index(s, "\n"); idx != -1 {
+			s = s[idx+1:]
+		}
+		if end := strings.LastIndex(s, "```"); end != -1 {
+			s = s[:end]
+		}
+	}
+	return strings.TrimSpace(s)
+}
+
+func playbookToJSONB(pb AgentPlaybook) models.JSONB {
+	b, _ := json.Marshal(pb)
+	var out models.JSONB
+	_ = json.Unmarshal(b, &out)
+	return out
+}
+
+func jsonbToPlaybook(raw models.JSONB) AgentPlaybook {
+	var pb AgentPlaybook
+	if raw == nil {
+		return pb
+	}
+	b, _ := json.Marshal(raw)
+	_ = json.Unmarshal(b, &pb)
+	return pb
+}
+
+// ListAIAgents returns all AI Agents for the current organization.
+func (a *App) ListAIAgents(r *fastglue.Request) error {
+	orgID, err := a.getOrgID(r)
+	if err != nil {
+		return r.SendErrorEnvelope(fasthttp.StatusUnauthorized, "Unauthorized", nil, "")
+	}
+
+	var agents []models.AIAgent
+	if err := a.DB.Where("organization_id = ?", orgID).Order("updated_at desc").Find(&agents).Error; err != nil {
+		return r.SendErrorEnvelope(fasthttp.StatusInternalServerError, "Failed to load agents", nil, "")
+	}
+
+	return r.SendEnvelope(map[string]any{
+		"agents": agents,
+		"total":  len(agents),
+	})
+}
+
+// GetAIAgent returns a single AI Agent by ID.
+func (a *App) GetAIAgent(r *fastglue.Request) error {
+	orgID, err := a.getOrgID(r)
+	if err != nil {
+		return r.SendErrorEnvelope(fasthttp.StatusUnauthorized, "Unauthorized", nil, "")
+	}
+
+	id, err := parsePathUUID(r, "id", "agent")
+	if err != nil {
+		return nil
+	}
+
+	agent, err := findByIDAndOrg[models.AIAgent](a.DB, r, id, orgID, "AI Agent")
+	if err != nil {
+		return nil
+	}
+
+	return r.SendEnvelope(agent)
+}
+
+// CreateAIAgent creates a new AI Agent directly.
+func (a *App) CreateAIAgent(r *fastglue.Request) error {
+	orgID, userID, err := a.getOrgAndUserID(r)
+	if err != nil {
+		return r.SendErrorEnvelope(fasthttp.StatusUnauthorized, "Unauthorized", nil, "")
+	}
+
+	var req struct {
+		Name            string             `json:"name"`
+		Description     string             `json:"description"`
+		Goal            string             `json:"goal"`
+		WhatsAppAccount string             `json:"whatsapp_account"`
+		Playbook        *AgentPlaybook     `json:"playbook"`
+		KnowledgeIDs    models.StringArray `json:"knowledge_ids"`
+	}
+	if err := a.decodeRequest(r, &req); err != nil {
+		return nil
+	}
+
+	name := strings.TrimSpace(req.Name)
+	var pb AgentPlaybook
+	if req.Playbook != nil {
+		pb = *req.Playbook
+	} else {
+		genName, genPB := defaultPlaybookFromBrief(req.Goal)
+		if name == "" {
+			name = genName
+		}
+		pb = genPB
+	}
+	if name == "" {
+		name = "New AI Agent"
+	}
+
+	agent := models.AIAgent{
+		OrganizationID:  orgID,
+		WhatsAppAccount: req.WhatsAppAccount,
+		Name:            name,
+		Status:          "draft",
+		Description:     req.Description,
+		Goal:            pb.Goal,
+		Playbook:        playbookToJSONB(pb),
+		KnowledgeIDs:    req.KnowledgeIDs,
+		Version:         1,
+		CreatedByID:     &userID,
+		UpdatedByID:     &userID,
+	}
+
+	if err := a.DB.Create(&agent).Error; err != nil {
+		return r.SendErrorEnvelope(fasthttp.StatusInternalServerError, "Failed to create AI agent", nil, "")
+	}
+
+	return r.SendEnvelope(agent)
+}
+
+// UpdateAIAgent updates an existing AI Agent's metadata, playbook, knowledge, or status.
+func (a *App) UpdateAIAgent(r *fastglue.Request) error {
+	orgID, userID, err := a.getOrgAndUserID(r)
+	if err != nil {
+		return r.SendErrorEnvelope(fasthttp.StatusUnauthorized, "Unauthorized", nil, "")
+	}
+
+	id, err := parsePathUUID(r, "id", "agent")
+	if err != nil {
+		return nil
+	}
+
+	agent, err := findByIDAndOrg[models.AIAgent](a.DB, r, id, orgID, "AI Agent")
+	if err != nil {
+		return nil
+	}
+
+	var req struct {
+		Name            *string             `json:"name"`
+		Description     *string             `json:"description"`
+		Goal            *string             `json:"goal"`
+		WhatsAppAccount *string             `json:"whatsapp_account"`
+		Status          *string             `json:"status"`
+		Playbook        *AgentPlaybook      `json:"playbook"`
+		KnowledgeIDs    *models.StringArray `json:"knowledge_ids"`
+	}
+	if err := a.decodeRequest(r, &req); err != nil {
+		return nil
+	}
+
+	updates := map[string]any{
+		"updated_by_id": userID,
+		"version":       agent.Version + 1,
+	}
+	if req.Name != nil && strings.TrimSpace(*req.Name) != "" {
+		updates["name"] = strings.TrimSpace(*req.Name)
+	}
+	if req.Description != nil {
+		updates["description"] = *req.Description
+	}
+	if req.Goal != nil {
+		updates["goal"] = *req.Goal
+	}
+	if req.WhatsAppAccount != nil {
+		updates["whats_app_account"] = *req.WhatsAppAccount
+	}
+	if req.Status != nil && (*req.Status == "draft" || *req.Status == "live" || *req.Status == "paused") {
+		updates["status"] = *req.Status
+	}
+	if req.Playbook != nil {
+		updates["playbook"] = playbookToJSONB(*req.Playbook)
+		if req.Playbook.Goal != "" {
+			updates["goal"] = req.Playbook.Goal
+		}
+	}
+	if req.KnowledgeIDs != nil {
+		updates["knowledge_ids"] = *req.KnowledgeIDs
+	}
+
+	if err := a.DB.Model(agent).Updates(updates).Error; err != nil {
+		return r.SendErrorEnvelope(fasthttp.StatusInternalServerError, "Failed to update AI agent", nil, "")
+	}
+
+	_ = a.DB.Where("id = ?", id).First(agent)
+	return r.SendEnvelope(agent)
+}
+
+// DeleteAIAgent removes an AI Agent.
+func (a *App) DeleteAIAgent(r *fastglue.Request) error {
+	orgID, err := a.getOrgID(r)
+	if err != nil {
+		return r.SendErrorEnvelope(fasthttp.StatusUnauthorized, "Unauthorized", nil, "")
+	}
+
+	id, err := parsePathUUID(r, "id", "agent")
+	if err != nil {
+		return nil
+	}
+
+	agent, err := findByIDAndOrg[models.AIAgent](a.DB, r, id, orgID, "AI Agent")
+	if err != nil {
+		return nil
+	}
+
+	if err := a.DB.Delete(agent).Error; err != nil {
+		return r.SendErrorEnvelope(fasthttp.StatusInternalServerError, "Failed to delete AI agent", nil, "")
+	}
+
+	return r.SendEnvelope(map[string]any{"deleted": true})
+}
+
+// GenerateAIAgentFromPrompt turns a plain-English business brief into a ready-to-use AI Agent Playbook.
+func (a *App) GenerateAIAgentFromPrompt(r *fastglue.Request) error {
+	orgID, userID, err := a.getOrgAndUserID(r)
+	if err != nil {
+		return r.SendErrorEnvelope(fasthttp.StatusUnauthorized, "Unauthorized", nil, "")
+	}
+
+	var req struct {
+		Prompt          string `json:"prompt"`
+		WhatsAppAccount string `json:"whatsapp_account"`
+	}
+	if err := a.decodeRequest(r, &req); err != nil {
+		return nil
+	}
+
+	brief := strings.TrimSpace(req.Prompt)
+	if brief == "" {
+		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, "Please describe what your agent should do", nil, "")
+	}
+
+	name, pb := defaultPlaybookFromBrief(brief)
+
+	systemPrompt := `You are an expert WhatsApp Business AI Agent Architect. Given a business brief, return STRICT JSON (no markdown) with this exact schema:
+{
+  "name": "Short descriptive agent name (2-4 words)",
+  "description": "One sentence summary of what the agent handles",
+  "playbook": {
+    "goal": "Clear mission statement",
+    "greeting": "Friendly opening WhatsApp message",
+    "steps": [
+      {"id": "step_1", "kind": "do|ask|conditional|handover", "condition": "optional condition for conditional/handover", "title": "Short action title", "detail": "How to execute"}
+    ],
+    "fields_to_extract": [
+      {"key": "snake_case_key", "label": "Human Label", "type": "text|phone|email|number|date", "prompt_hint": "How to ask naturally", "required": true}
+    ],
+    "limits": ["Strict guardrail rule 1", "Strict guardrail rule 2"],
+    "tone": "warm",
+    "reply_length": "balanced",
+    "handover_rules": ["When to escalate to a human agent"]
+  }
+}`
+
+	if llmResp, llmErr := a.callAgentLLM(r.RequestCtx, orgID, systemPrompt, "Business brief: "+brief, true); llmErr == nil {
+		var parsed struct {
+			Name        string        `json:"name"`
+			Description string        `json:"description"`
+			Playbook    AgentPlaybook `json:"playbook"`
+		}
+		if json.Unmarshal([]byte(extractJSONBlock(llmResp)), &parsed) == nil && parsed.Name != "" && len(parsed.Playbook.Steps) > 0 {
+			name = parsed.Name
+			pb = parsed.Playbook
+			if parsed.Description != "" && pb.Goal == "" {
+				pb.Goal = parsed.Description
+			}
+		}
+	}
+
+	// Default to org's first WhatsApp account if none provided
+	waAccount := strings.TrimSpace(req.WhatsAppAccount)
+	if waAccount == "" {
+		var acc models.WhatsAppAccount
+		if err := a.DB.Where("organization_id = ?", orgID).First(&acc).Error; err == nil {
+			waAccount = acc.Name
+		}
+	}
+
+	agent := models.AIAgent{
+		OrganizationID:  orgID,
+		WhatsAppAccount: waAccount,
+		Name:            name,
+		Status:          "draft",
+		Description:     pb.Goal,
+		Goal:            pb.Goal,
+		Playbook:        playbookToJSONB(pb),
+		KnowledgeIDs:    models.StringArray{},
+		Version:         1,
+		CreatedByID:     &userID,
+		UpdatedByID:     &userID,
+	}
+
+	if err := a.DB.Create(&agent).Error; err != nil {
+		return r.SendErrorEnvelope(fasthttp.StatusInternalServerError, "Failed to save generated agent", nil, "")
+	}
+
+	return r.SendEnvelope(agent)
+}
+
+// RefineAIAgentPlaybook handles the "Ask for a change" natural-language playbook editor.
+func (a *App) RefineAIAgentPlaybook(r *fastglue.Request) error {
+	orgID, userID, err := a.getOrgAndUserID(r)
+	if err != nil {
+		return r.SendErrorEnvelope(fasthttp.StatusUnauthorized, "Unauthorized", nil, "")
+	}
+
+	id, err := parsePathUUID(r, "id", "agent")
+	if err != nil {
+		return nil
+	}
+
+	agent, err := findByIDAndOrg[models.AIAgent](a.DB, r, id, orgID, "AI Agent")
+	if err != nil {
+		return nil
+	}
+
+	var req struct {
+		Instruction string `json:"instruction"`
+	}
+	if err := a.decodeRequest(r, &req); err != nil {
+		return nil
+	}
+
+	instruction := strings.TrimSpace(req.Instruction)
+	if instruction == "" {
+		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, "Change instruction is required", nil, "")
+	}
+
+	currentPB := jsonbToPlaybook(agent.Playbook)
+	curJSON, _ := json.Marshal(currentPB)
+	summary := "Updated playbook based on your instruction."
+
+	systemPrompt := `You update a WhatsApp AI Agent Playbook JSON based on the user's change request.
+Return STRICT JSON (no markdown) with:
+{
+  "summary": "Short 1-sentence confirmation of what changed",
+  "playbook": { ...the complete updated AgentPlaybook object... }
+}`
+	userPrompt := fmt.Sprintf("Current Playbook:\n%s\n\nRequested Change:\n%s", string(curJSON), instruction)
+
+	if llmResp, llmErr := a.callAgentLLM(r.RequestCtx, orgID, systemPrompt, userPrompt, true); llmErr == nil {
+		var parsed struct {
+			Summary  string        `json:"summary"`
+			Playbook AgentPlaybook `json:"playbook"`
+		}
+		if json.Unmarshal([]byte(extractJSONBlock(llmResp)), &parsed) == nil && len(parsed.Playbook.Steps) > 0 {
+			currentPB = parsed.Playbook
+			if parsed.Summary != "" {
+				summary = parsed.Summary
+			}
+		}
+	} else {
+		// Smart deterministic fallback when no LLM API key is configured yet
+		lower := strings.ToLower(instruction)
+		if strings.Contains(lower, "short") {
+			currentPB.ReplyLength = "short"
+			summary = "Updated reply style to Short."
+		}
+		if strings.Contains(lower, "formal") {
+			currentPB.Tone = "formal"
+			summary = "Updated tone to Formal."
+		} else if strings.Contains(lower, "casual") {
+			currentPB.Tone = "casual"
+			summary = "Updated tone to Casual."
+		}
+		// Detect comma-separated fields to collect (e.g. "customer name, mobile, email, address")
+		if strings.Contains(lower, "email") || strings.Contains(lower, "address") || strings.Contains(lower, "phone") || strings.Contains(lower, "mobile") || strings.Contains(lower, "product") || strings.Contains(lower, "pincode") {
+			existingKeys := map[string]bool{}
+			for _, f := range currentPB.FieldsToExtract {
+				existingKeys[f.Key] = true
+			}
+			addField := func(key, label, ftype, hint string) {
+				if !existingKeys[key] {
+					currentPB.FieldsToExtract = append(currentPB.FieldsToExtract, AgentFieldDef{
+						Key: key, Label: label, Type: ftype, PromptHint: hint, Required: true,
+					})
+					existingKeys[key] = true
+				}
+			}
+			if strings.Contains(lower, "email") {
+				addField("email", "Email", "email", "What is your email address?")
+			}
+			if strings.Contains(lower, "address") {
+				addField("address", "Delivery Address", "text", "What is your delivery address?")
+			}
+			if strings.Contains(lower, "mobile") || strings.Contains(lower, "phone") {
+				addField("mobile_number", "Mobile Number", "phone", "What is your mobile number?")
+			}
+			if strings.Contains(lower, "product") {
+				addField("product_info", "Product Information", "text", "Which product are you looking for?")
+			}
+			if strings.Contains(lower, "pincode") {
+				addField("pincode", "Pincode", "text", "What is your delivery pincode?")
+			}
+			summary = "Updated fields to extract and steps in the playbook."
+		}
+		if strings.Contains(lower, "never") || strings.Contains(lower, "don't") || strings.Contains(lower, "do not") {
+			currentPB.Limits = append(currentPB.Limits, instruction)
+			summary = "Added new guardrail limit to the playbook."
+		}
+	}
+
+	newVersion := agent.Version + 1
+	updates := map[string]any{
+		"playbook":      playbookToJSONB(currentPB),
+		"goal":          currentPB.Goal,
+		"version":       newVersion,
+		"updated_by_id": userID,
+	}
+	if err := a.DB.Model(agent).Updates(updates).Error; err != nil {
+		return r.SendErrorEnvelope(fasthttp.StatusInternalServerError, "Failed to update playbook", nil, "")
+	}
+	_ = a.DB.Where("id = ?", id).First(agent)
+
+	return r.SendEnvelope(map[string]any{
+		"summary": summary,
+		"agent":   agent,
+	})
+}
+
+// SimulateAIAgentChat powers the live split-screen "Try" WhatsApp simulator inside Agent Studio.
+func (a *App) SimulateAIAgentChat(r *fastglue.Request) error {
+	orgID, err := a.getOrgID(r)
+	if err != nil {
+		return r.SendErrorEnvelope(fasthttp.StatusUnauthorized, "Unauthorized", nil, "")
+	}
+
+	id, err := parsePathUUID(r, "id", "agent")
+	if err != nil {
+		return nil
+	}
+
+	agent, err := findByIDAndOrg[models.AIAgent](a.DB, r, id, orgID, "AI Agent")
+	if err != nil {
+		return nil
+	}
+
+	var req struct {
+		Message     string              `json:"message"`
+		History     []map[string]string `json:"history"`
+		FoundFields map[string]string   `json:"found_fields"`
+	}
+	if err := a.decodeRequest(r, &req); err != nil {
+		return nil
+	}
+
+	pb := jsonbToPlaybook(agent.Playbook)
+	found := map[string]string{}
+	for k, v := range req.FoundFields {
+		if strings.TrimSpace(v) != "" {
+			found[k] = v
+		}
+	}
+
+	reply, updatedFields, handover, handoverReason := a.runAgentTurn(r.RequestCtx, orgID, agent, pb, req.History, req.Message, found)
+
+	return r.SendEnvelope(map[string]any{
+		"reply":             reply,
+		"found_fields":      updatedFields,
+		"handover":          handover,
+		"handover_reason":   handoverReason,
+		"agent_version":     agent.Version,
+	})
+}
+
+var (
+	emailExtractRe = regexp.MustCompile(`[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}`)
+	phoneExtractRe = regexp.MustCompile(`(?:\+?\d[\d\s\-]{8,14}\d)`)
+)
+
+// runAgentTurn executes one conversational turn for either the simulator or live WhatsApp runtime.
+func (a *App) runAgentTurn(
+	ctx context.Context,
+	orgID uuid.UUID,
+	agent *models.AIAgent,
+	pb AgentPlaybook,
+	history []map[string]string,
+	userMsg string,
+	found map[string]string,
+) (reply string, updatedFields map[string]string, handover bool, handoverReason string) {
+	updatedFields = map[string]string{}
+	for k, v := range found {
+		updatedFields[k] = v
+	}
+
+	msgLower := strings.ToLower(strings.TrimSpace(userMsg))
+
+	// Always-on human handover check
+	if strings.Contains(msgLower, "human") || strings.Contains(msgLower, "real person") ||
+		strings.Contains(msgLower, "refund") || strings.Contains(msgLower, "complaint") ||
+		strings.Contains(msgLower, "custom order") || strings.Contains(msgLower, "talk to agent") {
+		return "I've notified our team and handed this conversation over to a human specialist. Someone will be with you shortly!", updatedFields, true, "Customer requested human assistance / complex support"
+	}
+
+	// Load attached Knowledge Library content (AIContext records)
+	var knowledgeSnippets []string
+	if len(agent.KnowledgeIDs) > 0 {
+		var contexts []models.AIContext
+		if err := a.DB.Where("organization_id = ? AND id IN ?", orgID, []string(agent.KnowledgeIDs)).Find(&contexts).Error; err == nil {
+			for _, c := range contexts {
+				knowledgeSnippets = append(knowledgeSnippets, fmt.Sprintf("[%s]: %s", c.Name, c.SystemPrompt))
+			}
+		}
+	}
+
+	pbJSON, _ := json.Marshal(pb)
+	histJSON, _ := json.Marshal(history)
+	foundJSON, _ := json.Marshal(updatedFields)
+
+	systemPrompt := fmt.Sprintf(`You are "%s", a WhatsApp Business AI Agent.
+Follow this Playbook strictly:
+%s
+
+Knowledge Base:
+%s
+
+Tone: %s | Reply length: %s
+Already extracted customer fields: %s
+
+Return STRICT JSON (no markdown):
+{
+  "reply": "Your natural WhatsApp reply to the customer",
+  "extracted_fields": {"field_key": "value_if_mentioned_by_user"},
+  "handover": false,
+  "handover_reason": ""
+}`, agent.Name, string(pbJSON), strings.Join(knowledgeSnippets, "\n"), pb.Tone, pb.ReplyLength, string(foundJSON))
+
+	userPrompt := fmt.Sprintf("Recent history: %s\n\nLatest customer message: %s", string(histJSON), userMsg)
+
+	if llmResp, err := a.callAgentLLM(ctx, orgID, systemPrompt, userPrompt, true); err == nil {
+		var parsed struct {
+			Reply           string            `json:"reply"`
+			ExtractedFields map[string]string `json:"extracted_fields"`
+			Handover        bool              `json:"handover"`
+			HandoverReason  string            `json:"handover_reason"`
+		}
+		if json.Unmarshal([]byte(extractJSONBlock(llmResp)), &parsed) == nil && parsed.Reply != "" {
+			for k, v := range parsed.ExtractedFields {
+				if strings.TrimSpace(v) != "" {
+					updatedFields[k] = strings.TrimSpace(v)
+				}
+			}
+			return parsed.Reply, updatedFields, parsed.Handover, parsed.HandoverReason
+		}
+	}
+
+	// Deterministic fallback if no LLM API key is configured on the server/org yet
+	if email := emailExtractRe.FindString(userMsg); email != "" {
+		updatedFields["email"] = email
+	}
+	if phone := phoneExtractRe.FindString(userMsg); phone != "" {
+		updatedFields["mobile_number"] = strings.TrimSpace(phone)
+	}
+
+	// If this is a greeting, send greeting + first missing field question
+	if len(history) == 0 && (msgLower == "hi" || msgLower == "hello" || msgLower == "hey" || msgLower == "start") {
+		greeting := pb.Greeting
+		if greeting == "" {
+			greeting = fmt.Sprintf("Hi! Welcome to %s. How can I help you today?", agent.Name)
+		}
+		return greeting, updatedFields, false, ""
+	}
+
+	// Ask for next missing required field
+	for _, f := range pb.FieldsToExtract {
+		if f.Required && updatedFields[f.Key] == "" {
+			// If user gave a non-greeting message and we only had 1 turn, capture into first missing text field if appropriate
+			if len(history) >= 1 && f.Type == "text" && len(userMsg) > 1 && len(userMsg) < 120 && !strings.Contains(msgLower, "?") {
+				updatedFields[f.Key] = strings.TrimSpace(userMsg)
+				continue
+			}
+			q := f.PromptHint
+			if q == "" {
+				q = fmt.Sprintf("Could you please share your %s?", f.Label)
+			}
+			return fmt.Sprintf("Thanks! %s", q), updatedFields, false, ""
+		}
+	}
+
+	return fmt.Sprintf("Thank you! I have noted all your details and our %s team is ready to assist you further. Would you like to confirm or ask anything else?", agent.Name), updatedFields, false, ""
+}
+
+// ConvertAgentToFlow converts an AI Agent's Playbook into a real v2 ChatbotFlow graph.
+func (a *App) ConvertAgentToFlow(r *fastglue.Request) error {
+	orgID, userID, err := a.getOrgAndUserID(r)
+	if err != nil {
+		return r.SendErrorEnvelope(fasthttp.StatusUnauthorized, "Unauthorized", nil, "")
+	}
+
+	id, err := parsePathUUID(r, "id", "agent")
+	if err != nil {
+		return nil
+	}
+
+	agent, err := findByIDAndOrg[models.AIAgent](a.DB, r, id, orgID, "AI Agent")
+	if err != nil {
+		return nil
+	}
+
+	pb := jsonbToPlaybook(agent.Playbook)
+	graph := buildChatGraphFromPlaybook(agent.Name, pb)
+	graphBytes, _ := json.Marshal(graph)
+	var graphJSONB models.JSONB
+	_ = json.Unmarshal(graphBytes, &graphJSONB)
+
+	waAccount := agent.WhatsAppAccount
+	if waAccount == "" {
+		var acc models.WhatsAppAccount
+		if err := a.DB.Where("organization_id = ?", orgID).First(&acc).Error; err == nil {
+			waAccount = acc.Name
+		}
+	}
+
+	var flow models.ChatbotFlow
+	if agent.LinkedFlowID != nil && *agent.LinkedFlowID != uuid.Nil {
+		if err := a.DB.Where("id = ? AND organization_id = ?", *agent.LinkedFlowID, orgID).First(&flow).Error; err == nil {
+			_ = a.DB.Model(&flow).Updates(map[string]any{
+				"name":          agent.Name + " Flow",
+				"description":   agent.Goal,
+				"graph":         graphJSONB,
+				"updated_by_id": userID,
+			})
+			return r.SendEnvelope(map[string]any{"flow": flow, "graph": graph})
+		}
+	}
+
+	flow = models.ChatbotFlow{
+		OrganizationID:  orgID,
+		WhatsAppAccount: waAccount,
+		Name:            agent.Name + " Flow",
+		IsEnabled:       true,
+		Description:     agent.Goal,
+		Graph:           graphJSONB,
+		CreatedByID:     &userID,
+		UpdatedByID:     &userID,
+	}
+	if err := a.DB.Create(&flow).Error; err != nil {
+		return r.SendErrorEnvelope(fasthttp.StatusInternalServerError, "Failed to create flow from agent", nil, "")
+	}
+
+	_ = a.DB.Model(agent).Update("linked_flow_id", flow.ID)
+
+	return r.SendEnvelope(map[string]any{
+		"flow":  flow,
+		"graph": graph,
+	})
+}
+
+func buildChatGraphFromPlaybook(name string, pb AgentPlaybook) ChatGraph {
+	nodes := []ChatNode{
+		{
+			ID:       "start_1",
+			Type:     ChatNodeStart,
+			Label:    "Start",
+			Position: flowgraph.Position{X: 300, Y: 40},
+			Config:   map[string]any{},
+		},
+	}
+	edges := []ChatEdge{}
+	prevID := "start_1"
+	y := 180.0
+
+	// Greeting message node
+	greeting := pb.Greeting
+	if greeting == "" {
+		greeting = fmt.Sprintf("Hi! Welcome to %s. How can I help you today?", name)
+	}
+	nodes = append(nodes, ChatNode{
+		ID:       "greet_1",
+		Type:     ChatNodeMessage,
+		Label:    "Welcome Greeting",
+		Position: flowgraph.Position{X: 300, Y: y},
+		Config:   map[string]any{"message": greeting},
+	})
+	edges = append(edges, ChatEdge{From: prevID, To: "greet_1", Condition: "default"})
+	prevID = "greet_1"
+	y += 150
+
+	// Add prompt nodes for each extracted field
+	for idx, f := range pb.FieldsToExtract {
+		nodeID := fmt.Sprintf("ask_%d", idx+1)
+		q := f.PromptHint
+		if q == "" {
+			q = fmt.Sprintf("Could you share your %s?", f.Label)
+		}
+		nodes = append(nodes, ChatNode{
+			ID:       nodeID,
+			Type:     ChatNodePrompt,
+			Label:    "Ask: " + f.Label,
+			Position: flowgraph.Position{X: 300, Y: y},
+			Config: map[string]any{
+				"message":    q,
+				"input_type": f.Type,
+				"store_as":   f.Key,
+			},
+		})
+		edges = append(edges, ChatEdge{From: prevID, To: nodeID, Condition: "default"})
+		prevID = nodeID
+		y += 150
+	}
+
+	// AI Response node
+	nodes = append(nodes, ChatNode{
+		ID:       "ai_reply_1",
+		Type:     ChatNodeAIResponse,
+		Label:    "AI Agent Answer",
+		Position: flowgraph.Position{X: 300, Y: y},
+		Config: map[string]any{
+			"prompt": pb.Goal,
+		},
+	})
+	edges = append(edges, ChatEdge{From: prevID, To: "ai_reply_1", Condition: "default"})
+	y += 160
+
+	// Handover transfer node
+	nodes = append(nodes, ChatNode{
+		ID:       "transfer_1",
+		Type:     ChatNodeTransfer,
+		Label:    "Handover to Human",
+		Position: flowgraph.Position{X: 560, Y: y},
+		Config: map[string]any{
+			"message": "Connecting you with a human team member now.",
+		},
+	})
+	edges = append(edges, ChatEdge{From: "ai_reply_1", To: "transfer_1", Condition: "handover"})
+
+	// End node
+	nodes = append(nodes, ChatNode{
+		ID:       "end_1",
+		Type:     ChatNodeEnd,
+		Label:    "End",
+		Position: flowgraph.Position{X: 300, Y: y},
+		Config:   map[string]any{"message": "Thank you for chatting with us!"},
+	})
+	edges = append(edges, ChatEdge{From: "ai_reply_1", To: "end_1", Condition: "default"})
+
+	g := ChatGraph{
+		Version:   2,
+		Nodes:     nodes,
+		Edges:     edges,
+		EntryNode: "start_1",
+	}
+	g.BuildMaps()
+	return g
+}
+
+// GenerateChatbotFlowFromPrompt is the Phase 2 AI Workflow Builder Agent:
+// takes plain-English requirements and returns a ready-to-use v2 ChatGraph for ChatbotFlowBuilderView.vue.
+func (a *App) GenerateChatbotFlowFromPrompt(r *fastglue.Request) error {
+	orgID, err := a.getOrgID(r)
+	if err != nil {
+		return r.SendErrorEnvelope(fasthttp.StatusUnauthorized, "Unauthorized", nil, "")
+	}
+
+	var req struct {
+		Prompt       string       `json:"prompt"`
+		CurrentGraph models.JSONB `json:"current_graph"`
+	}
+	if err := a.decodeRequest(r, &req); err != nil {
+		return nil
+	}
+
+	prompt := strings.TrimSpace(req.Prompt)
+	if prompt == "" {
+		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, "Please describe the workflow you want to build", nil, "")
+	}
+
+	systemPrompt := `You are an AI Workflow Architect for NexWhat WhatsApp Chatbot Builder.
+Generate a valid v2 Flow Graph JSON matching this exact schema (STRICT JSON, no markdown):
+{
+  "name": "Workflow Name",
+  "description": "Short description",
+  "graph": {
+    "version": 2,
+    "entry_node": "start_1",
+    "nodes": [
+      {"id": "start_1", "type": "start", "label": "Start", "position": {"x": 300, "y": 40}, "config": {}},
+      {"id": "node_2", "type": "message|buttons|prompt|condition|ai_response|transfer|webhook|end", "label": "Label", "position": {"x": 300, "y": 190}, "config": {"message": "...", "store_as": "...", "buttons": [{"id": "btn_1", "title": "Option 1"}]}}
+    ],
+    "edges": [
+      {"from": "start_1", "to": "node_2", "condition": "default"}
+    ]
+  }
+}
+Space nodes vertically by ~160px so the visual canvas looks clean and readable.`
+
+	userPrompt := "Build this WhatsApp workflow:\n" + prompt
+	if req.CurrentGraph != nil {
+		curBytes, _ := json.Marshal(req.CurrentGraph)
+		userPrompt = fmt.Sprintf("Modify this existing workflow:\n%s\n\nRequested changes:\n%s", string(curBytes), prompt)
+	}
+
+	if llmResp, llmErr := a.callAgentLLM(r.RequestCtx, orgID, systemPrompt, userPrompt, true); llmErr == nil {
+		var parsed struct {
+			Name        string    `json:"name"`
+			Description string    `json:"description"`
+			Graph       ChatGraph `json:"graph"`
+		}
+		if json.Unmarshal([]byte(extractJSONBlock(llmResp)), &parsed) == nil && len(parsed.Graph.Nodes) > 0 {
+			if parsed.Graph.Version == 0 {
+				parsed.Graph.Version = 2
+			}
+			if parsed.Graph.EntryNode == "" {
+				parsed.Graph.EntryNode = parsed.Graph.Nodes[0].ID
+			}
+			return r.SendEnvelope(parsed)
+		}
+	}
+
+	// Deterministic fallback workflow generator from prompt
+	name, pb := defaultPlaybookFromBrief(prompt)
+	graph := buildChatGraphFromPlaybook(name, pb)
+	return r.SendEnvelope(map[string]any{
+		"name":        name + " Workflow",
+		"description": pb.Goal,
+		"graph":       graph,
+	})
+}

@@ -36,6 +36,9 @@ import {
   Plus,
   Trash2,
   Play,
+  Sparkles,
+  Loader2,
+  Wand2,
 } from 'lucide-vue-next'
 
 import AuditLogPanel from '@/components/shared/AuditLogPanel.vue'
@@ -446,6 +449,40 @@ const previewGraph = computed<ChatFlowGraph | null>(() => {
   return toGraphPayload()
 })
 
+// AI Workflow Builder Agent state
+const showAIFlowBar = ref(false)
+const aiFlowPrompt = ref('')
+const isGeneratingFlow = ref(false)
+
+async function generateFlowWithAI() {
+  const prompt = aiFlowPrompt.value.trim()
+  if (!prompt || isGeneratingFlow.value) return
+  isGeneratingFlow.value = true
+  try {
+    const res = await chatbotService.generateFlow(prompt)
+    const data = res.data?.data || res.data
+    if (data?.graph?.nodes?.length) {
+      loadGraph(data.graph as ChatFlowGraph)
+      if (data.name && (!flowName.value || flowName.value === 'New Flow')) {
+        flowName.value = data.name
+      }
+      if (data.description && !flowDescription.value) {
+        flowDescription.value = data.description
+      }
+      hasChanges.value = true
+      aiFlowPrompt.value = ''
+      showAIFlowBar.value = false
+      toast.success('AI Workflow generated on canvas! Review and click Save.')
+    } else {
+      toast.error('AI could not generate workflow nodes. Try a more detailed description.')
+    }
+  } catch (err: any) {
+    toast.error(err?.response?.data?.message || 'Failed to generate workflow with AI')
+  } finally {
+    isGeneratingFlow.value = false
+  }
+}
+
 function loadGraph(graph: ChatFlowGraph) {
   // Legacy graphs (saved before the start sentinel landed) may have an
   // entry_node that points at a real action node. Inject a start node
@@ -731,7 +768,16 @@ onMounted(async () => {
 
     <!-- Node palette -->
     <div class="flex items-center gap-2 px-4 py-2 border-b bg-muted/30 overflow-x-auto shrink-0">
-      <span class="text-xs text-muted-foreground shrink-0">Add node:</span>
+      <Button
+        variant="outline"
+        size="sm"
+        class="h-7 text-xs gap-1.5 shrink-0 border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+        @click="showAIFlowBar = !showAIFlowBar"
+      >
+        <Sparkles class="w-3.5 h-3.5 text-emerald-400" />
+        AI Build Flow
+      </Button>
+      <span class="text-xs text-muted-foreground shrink-0 ml-1">Add node:</span>
       <Button
         v-for="p in palette"
         :key="p.type"
@@ -743,6 +789,30 @@ onMounted(async () => {
         <div :class="['w-2 h-2 rounded-full', p.color]" />
         <component :is="p.icon" class="w-3 h-3" />
         {{ p.label }}
+      </Button>
+    </div>
+
+    <!-- AI Workflow Architect Bar (Prompt -> Full Visual Flow) -->
+    <div
+      v-if="showAIFlowBar"
+      class="px-4 py-2.5 border-b border-emerald-500/25 bg-emerald-950/20 flex items-center gap-2.5 shrink-0"
+    >
+      <Wand2 class="w-4 h-4 text-emerald-400 shrink-0" />
+      <Input
+        v-model="aiFlowPrompt"
+        placeholder="Describe the workflow you want (e.g. 'Lead capture for a real estate project: ask 2BHK/3BHK, budget, book site visit, or transfer to sales')..."
+        class="h-8 text-xs flex-1 bg-background/80 border-emerald-500/30"
+        @keydown.enter.prevent="generateFlowWithAI"
+      />
+      <Button
+        size="sm"
+        :disabled="isGeneratingFlow || !aiFlowPrompt.trim()"
+        class="h-8 text-xs bg-emerald-500 hover:bg-emerald-400 text-black font-bold gap-1.5 shrink-0"
+        @click="generateFlowWithAI"
+      >
+        <Loader2 v-if="isGeneratingFlow" class="w-3.5 h-3.5 animate-spin" />
+        <Sparkles v-else class="w-3.5 h-3.5" />
+        {{ isGeneratingFlow ? 'Building...' : 'Generate Workflow' }}
       </Button>
     </div>
 

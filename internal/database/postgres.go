@@ -94,6 +94,8 @@ func GetMigrationModels() []MigrationModel {
 		{"ChatbotSessionMessage", &models.ChatbotSessionMessage{}},
 		{"AIContext", &models.AIContext{}},
 		{"AgentTransfer", &models.AgentTransfer{}},
+		{"AIAgent", &models.AIAgent{}},
+		{"AgentConversationState", &models.AgentConversationState{}},
 
 		// User tracking
 		{"UserAvailabilityLog", &models.UserAvailabilityLog{}},

@@ -2,7 +2,7 @@
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { campaignsService, templatesService, api } from '@/services/api'
+import { campaignsService, templatesService, agentsService, api } from '@/services/api'
 import { wsService } from '@/services/websocket'
 import { toast } from 'vue-sonner'
 import { useUnsavedChangesGuard } from '@/composables/useUnsavedChangesGuard'
@@ -94,6 +94,7 @@ interface Campaign {
   failed_count: number
   scheduled_at?: string
   delay_seconds?: number
+  ai_agent_id?: string
   started_at?: string
   completed_at?: string
   created_by_name?: string
@@ -153,7 +154,9 @@ const form = ref({
   template_id: '',
   scheduled_at: '',
   delay_seconds: 1,
+  ai_agent_id: 'none',
 })
+const availableAgents = ref<Array<{ id: string; name: string; status: string }>>([])
 
 const breadcrumbs = computed(() => [
   { label: t('nav.campaigns', 'Campaigns'), href: '/campaigns' },
@@ -393,6 +396,7 @@ function syncForm() {
     template_id: campaign.value.template_id || '',
     scheduled_at: campaign.value.scheduled_at ? campaign.value.scheduled_at.slice(0, 16) : '',
     delay_seconds: campaign.value.delay_seconds || 1,
+    ai_agent_id: campaign.value.ai_agent_id || 'none',
   }
 }
 
@@ -439,6 +443,7 @@ async function save() {
       template_id: form.value.template_id || undefined,
       scheduled_at: form.value.scheduled_at ? new Date(form.value.scheduled_at).toISOString() : undefined,
       delay_seconds: Number(form.value.delay_seconds) || 1,
+      ai_agent_id: form.value.ai_agent_id && form.value.ai_agent_id !== 'none' ? form.value.ai_agent_id : undefined,
     }
     if (isNew.value) {
       const response = await campaignsService.create(payload)
@@ -941,6 +946,10 @@ async function addRecipientsFromCSV() {
 }
 
 onMounted(async () => {
+  agentsService.list().then((res) => {
+    const data = res.data?.data || res.data
+    availableAgents.value = data?.agents || []
+  }).catch(() => {})
   await loadAccounts()
   if (isNew.value) {
     isLoading.value = false
@@ -1219,6 +1228,25 @@ onUnmounted(() => {
             {{ $t('campaigns.delayHint', 'Pacing protects your WhatsApp number reputation and avoids spam restrictions.') }}
           </p>
         </div>
+        <!-- AI Agent Reply Handler -->
+        <div class="space-y-1.5">
+          <Label class="text-xs">Handle Replies With (AI Agent)</Label>
+          <Select v-model="form.ai_agent_id" :disabled="!isDraft && campaign?.status !== 'scheduled'">
+            <SelectTrigger>
+              <SelectValue placeholder="Manual Inbox (No AI Agent)" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">Manual Inbox (Human agents reply)</SelectItem>
+              <SelectItem v-for="ag in availableAgents" :key="ag.id" :value="ag.id">
+                {{ ag.name }} ({{ ag.status }})
+              </SelectItem>
+            </SelectContent>
+          </Select>
+          <p class="text-[11px] text-muted-foreground">
+            Attach an AI Agent to automatically answer customer replies to this broadcast campaign.
+          </p>
+        </div>
+
         <div v-if="!isNew && campaign" class="space-y-1.5">
           <Label class="text-xs">{{ $t('campaigns.status', 'Status') }}</Label>
           <div>
