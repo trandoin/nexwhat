@@ -263,7 +263,7 @@ export const AISettings: React.FC = () => {
         </div>
       )}
 
-      <form onSubmit={handleSave} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <form onSubmit={handleSave} autoComplete="off" className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Main Configuration Card */}
         <div className="lg:col-span-2 space-y-6">
           <div className="rounded-3xl bg-[#0c0f17] border border-white/[0.08] p-6 space-y-5">
@@ -323,9 +323,11 @@ export const AISettings: React.FC = () => {
                 </label>
                 <input
                   type="text"
+                  name="gcp_vertex_project_id"
+                  autoComplete="off"
                   value={vertexProjectId}
                   onChange={(e) => setVertexProjectId(e.target.value)}
-                  placeholder="project-ae2b564e-fd7c-4dd8-a73"
+                  placeholder="starting-497508"
                   className="w-full px-3.5 py-2.5 rounded-xl bg-[#07090f] border border-white/[0.1] text-xs font-mono text-emerald-300 placeholder:text-slate-600 focus:outline-none focus:border-emerald-500/60"
                 />
                 <p className="text-[11px] text-slate-400 mt-1.5 flex items-center gap-1.5">
@@ -424,6 +426,8 @@ export const AISettings: React.FC = () => {
                 </label>
                 <input
                   type="password"
+                  name="google_gemini_api_key"
+                  autoComplete="new-password"
                   value={googleApiKey}
                   onChange={(e) => setGoogleApiKey(e.target.value)}
                   placeholder={masks.google || 'Not set'}
@@ -436,6 +440,8 @@ export const AISettings: React.FC = () => {
                 </label>
                 <input
                   type="password"
+                  name="openai_api_key"
+                  autoComplete="new-password"
                   value={openaiApiKey}
                   onChange={(e) => setOpenaiApiKey(e.target.value)}
                   placeholder={masks.openai || 'Not set'}
@@ -448,6 +454,8 @@ export const AISettings: React.FC = () => {
                 </label>
                 <input
                   type="password"
+                  name="anthropic_api_key"
+                  autoComplete="new-password"
                   value={anthropicApiKey}
                   onChange={(e) => setAnthropicApiKey(e.target.value)}
                   placeholder={masks.anthropic || 'Not set'}

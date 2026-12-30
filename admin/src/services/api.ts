@@ -20,6 +20,44 @@ apiClient.interceptors.request.use((config) => {
   return config
 })
 
+// Automatic cookie token refresh on 401 (whm_access expires every 15m; whm_refresh lasts 24h)
+let refreshPromise: Promise<boolean> | null = null
+
+apiClient.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const original = error?.config
+    const status = error?.response?.status
+    if (
+      status === 401 &&
+      original &&
+      !original._retry &&
+      !String(original.url || '').includes('/auth/refresh') &&
+      !String(original.url || '').includes('/admin/auth/')
+    ) {
+      original._retry = true
+      try {
+        if (!refreshPromise) {
+          refreshPromise = axios
+            .post(`${API_BASE}/auth/refresh`, {}, { withCredentials: true })
+            .then(() => true)
+            .catch(() => false)
+            .finally(() => {
+              refreshPromise = null
+            })
+        }
+        const ok = await refreshPromise
+        if (ok) {
+          return apiClient(original)
+        }
+      } catch {
+        // fall through to reject
+      }
+    }
+    return Promise.reject(error)
+  }
+)
+
 // Default Subscription Plans
 export const DEFAULT_PLANS: SubscriptionPlan[] = [
   {
