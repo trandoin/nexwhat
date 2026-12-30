@@ -4,6 +4,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha1" //nolint:gosec // SHA-1 is mandated by the coturn TURN REST API (RFC draft)
 	"encoding/base64"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -171,9 +172,13 @@ type WhatsAppConfig struct {
 }
 
 type AIConfig struct {
-	OpenAIKey    string `koanf:"openai_key"`
-	AnthropicKey string `koanf:"anthropic_key"`
-	GoogleKey    string `koanf:"google_key"`
+	OpenAIKey             string `koanf:"openai_key"`
+	AnthropicKey          string `koanf:"anthropic_key"`
+	GoogleKey             string `koanf:"google_key"`
+	VertexProjectID       string `koanf:"vertex_project_id"`
+	VertexLocation        string `koanf:"vertex_location"`
+	VertexModel           string `koanf:"vertex_model"`
+	VertexCredentialsFile string `koanf:"vertex_credentials_file"`
 }
 
 type StorageConfig struct {
@@ -342,5 +347,32 @@ func setDefaults(cfg *Config) {
 	}
 	if cfg.Calling.TransferTimeoutSecs == 0 {
 		cfg.Calling.TransferTimeoutSecs = 120
+	}
+	// Standard GCP / Vertex AI / Gemini environment variable fallbacks
+	if cfg.AI.VertexProjectID == "" {
+		cfg.AI.VertexProjectID = strings.TrimSpace(os.Getenv("GCP_PROJECT_ID"))
+	}
+	if cfg.AI.VertexLocation == "" {
+		loc := strings.TrimSpace(os.Getenv("VERTEX_LOCATION"))
+		if loc == "" {
+			loc = strings.TrimSpace(os.Getenv("GCP_LOCATION"))
+		}
+		if loc == "" {
+			loc = "asia-south1"
+		}
+		cfg.AI.VertexLocation = loc
+	}
+	if cfg.AI.VertexModel == "" {
+		m := strings.TrimSpace(os.Getenv("DEFAULT_MODEL"))
+		if m == "" {
+			m = "gemini-2.5-flash"
+		}
+		cfg.AI.VertexModel = m
+	}
+	if cfg.AI.VertexCredentialsFile == "" {
+		cfg.AI.VertexCredentialsFile = strings.TrimSpace(os.Getenv("GOOGLE_APPLICATION_CREDENTIALS"))
+	}
+	if cfg.AI.GoogleKey == "" {
+		cfg.AI.GoogleKey = strings.TrimSpace(os.Getenv("GOOGLE_GEMINI_API_KEY"))
 	}
 }

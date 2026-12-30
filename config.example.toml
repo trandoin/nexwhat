@@ -157,3 +157,19 @@ full_name = "Admin"
 # Can also be set via WHATOMATE_ADMIN__SECRET_CODE
 [admin]
 # secret_code = "CHANGE_ME_STRONG_PASSCODE"
+
+# AI Agent & Workflow Builder LLM Configuration
+# Supports Google Cloud Vertex AI (recommended on GCP), Google Gemini API, OpenAI, and Anthropic.
+# Can also be set via .env variables:
+#   GCP_PROJECT_ID, VERTEX_LOCATION (default: asia-south1), DEFAULT_MODEL (default: gemini-2.5-flash),
+#   GOOGLE_APPLICATION_CREDENTIALS (optional on GCP VMs — falls back to GCE Metadata Server),
+#   GOOGLE_GEMINI_API_KEY
+[ai]
+# vertex_project_id = "nexteir"
+# vertex_location = "asia-south1"
+# vertex_model = "gemini-2.5-flash"
+# vertex_credentials_file = "/app/gcp-key.json"
+# default_provider = "vertex"   # vertex, google, openai, anthropic
+# google_api_key = ""
+# openai_api_key = ""
+# anthropic_api_key = ""

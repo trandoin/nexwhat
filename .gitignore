@@ -10,6 +10,9 @@ bin/
 
 # Config with secrets
 config.toml
+.env
+gcp-key.json
+*-service-account*.json
 
 # Test binary, built with `go test -c`
 *.test

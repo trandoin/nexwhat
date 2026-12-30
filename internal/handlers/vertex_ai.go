@@ -1,0 +1,261 @@
+package handlers
+
+import (
+	"bytes"
+	"context"
+	"crypto"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"sync"
+	"time"
+)
+
+type vertexTokenCache struct {
+	mu          sync.Mutex
+	accessToken string
+	expiresAt   time.Time
+}
+
+var globalVertexTokenCache vertexTokenCache
+
+type gcpServiceAccountKey struct {
+	ClientEmail string `json:"client_email"`
+	PrivateKey  string `json:"private_key"`
+	TokenURI    string `json:"token_uri"`
+}
+
+func (a *App) getVertexAccessToken(ctx context.Context) (string, error) {
+	globalVertexTokenCache.mu.Lock()
+	if globalVertexTokenCache.accessToken != "" && time.Now().Before(globalVertexTokenCache.expiresAt) {
+		tok := globalVertexTokenCache.accessToken
+		globalVertexTokenCache.mu.Unlock()
+		return tok, nil
+	}
+	globalVertexTokenCache.mu.Unlock()
+
+	credPath := strings.TrimSpace(a.Config.AI.VertexCredentialsFile)
+	if credPath != "" {
+		if data, err := os.ReadFile(credPath); err == nil {
+			tok, expiresIn, err := exchangeServiceAccountJWT(ctx, data)
+			if err == nil && tok != "" {
+				globalVertexTokenCache.mu.Lock()
+				globalVertexTokenCache.accessToken = tok
+				globalVertexTokenCache.expiresAt = time.Now().Add(time.Duration(expiresIn-300) * time.Second)
+				globalVertexTokenCache.mu.Unlock()
+				return tok, nil
+			}
+		}
+	}
+
+	// Fallback: Google Compute Engine Metadata Server (works automatically on GCP VMs)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		"http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token", nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Metadata-Flavor", "Google")
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("vertex auth failed (no valid credentials file and metadata server unreachable): %w", err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode >= 300 {
+		return "", fmt.Errorf("gcp metadata token error (%d): %s", resp.StatusCode, string(raw))
+	}
+	var metaResp struct {
+		AccessToken string `json:"access_token"`
+		ExpiresIn   int    `json:"expires_in"`
+	}
+	if err := json.Unmarshal(raw, &metaResp); err != nil || metaResp.AccessToken == "" {
+		return "", fmt.Errorf("empty metadata access token")
+	}
+
+	ttl := metaResp.ExpiresIn - 300
+	if ttl < 60 {
+		ttl = 60
+	}
+	globalVertexTokenCache.mu.Lock()
+	globalVertexTokenCache.accessToken = metaResp.AccessToken
+	globalVertexTokenCache.expiresAt = time.Now().Add(time.Duration(ttl) * time.Second)
+	globalVertexTokenCache.mu.Unlock()
+	return metaResp.AccessToken, nil
+}
+
+func exchangeServiceAccountJWT(ctx context.Context, keyJSON []byte) (string, int, error) {
+	var sa gcpServiceAccountKey
+	if err := json.Unmarshal(keyJSON, &sa); err != nil {
+		return "", 0, fmt.Errorf("parse service account json: %w", err)
+	}
+	if sa.ClientEmail == "" || sa.PrivateKey == "" {
+		return "", 0, fmt.Errorf("service account json missing client_email or private_key")
+	}
+	tokenURI := sa.TokenURI
+	if tokenURI == "" {
+		tokenURI = "https://oauth2.googleapis.com/token"
+	}
+
+	block, _ := pem.Decode([]byte(sa.PrivateKey))
+	if block == nil {
+		return "", 0, fmt.Errorf("invalid PEM private key in service account json")
+	}
+
+	var rsaKey *rsa.PrivateKey
+	if pkcs8, err := x509.ParsePKCS8PrivateKey(block.Bytes); err == nil {
+		var ok bool
+		rsaKey, ok = pkcs8.(*rsa.PrivateKey)
+		if !ok {
+			return "", 0, fmt.Errorf("private key is not RSA")
+		}
+	} else if pkcs1, err := x509.ParsePKCS1PrivateKey(block.Bytes); err == nil {
+		rsaKey = pkcs1
+	} else {
+		return "", 0, fmt.Errorf("failed to parse RSA private key: %w", err)
+	}
+
+	now := time.Now().Unix()
+	headerBytes, _ := json.Marshal(map[string]string{"alg": "RS256", "typ": "JWT"})
+	claimsBytes, _ := json.Marshal(map[string]any{
+		"iss":   sa.ClientEmail,
+		"scope": "https://www.googleapis.com/auth/cloud-platform",
+		"aud":   tokenURI,
+		"iat":   now,
+		"exp":   now + 3600,
+	})
+
+	enc := base64.RawURLEncoding
+	signingInput := enc.EncodeToString(headerBytes) + "." + enc.EncodeToString(claimsBytes)
+	digest := sha256.Sum256([]byte(signingInput))
+	sig, err := rsa.SignPKCS1v15(rand.Reader, rsaKey, crypto.SHA256, digest[:])
+	if err != nil {
+		return "", 0, fmt.Errorf("sign service account jwt: %w", err)
+	}
+	assertion := signingInput + "." + enc.EncodeToString(sig)
+
+	form := url.Values{}
+	form.Set("grant_type", "urn:ietf:params:oauth:grant-type:jwt-bearer")
+	form.Set("assertion", assertion)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, tokenURI, strings.NewReader(form.Encode()))
+	if err != nil {
+		return "", 0, err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	client := &http.Client{Timeout: 15 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", 0, err
+	}
+	defer resp.Body.Close()
+
+	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode >= 300 {
+		return "", 0, fmt.Errorf("oauth2 token exchange failed (%d): %s", resp.StatusCode, string(raw))
+	}
+
+	var tokResp struct {
+		AccessToken string `json:"access_token"`
+		ExpiresIn   int    `json:"expires_in"`
+	}
+	if err := json.Unmarshal(raw, &tokResp); err != nil || tokResp.AccessToken == "" {
+		return "", 0, fmt.Errorf("invalid oauth2 token response")
+	}
+	return tokResp.AccessToken, tokResp.ExpiresIn, nil
+}
+
+// callVertexAI invokes Google Cloud Vertex AI Gemini generateContent endpoint.
+func (a *App) callVertexAI(ctx context.Context, model, systemPrompt, userPrompt string, expectJSON bool) (string, error) {
+	projectID := strings.TrimSpace(a.Config.AI.VertexProjectID)
+	if projectID == "" {
+		return "", fmt.Errorf("vertex project_id not configured")
+	}
+	location := strings.TrimSpace(a.Config.AI.VertexLocation)
+	if location == "" {
+		location = "asia-south1"
+	}
+	if model == "" {
+		model = strings.TrimSpace(a.Config.AI.VertexModel)
+	}
+	if model == "" {
+		model = "gemini-2.5-flash"
+	}
+
+	accessToken, err := a.getVertexAccessToken(ctx)
+	if err != nil {
+		return "", err
+	}
+
+	host := fmt.Sprintf("%s-aiplatform.googleapis.com", location)
+	if location == "global" {
+		host = "aiplatform.googleapis.com"
+	}
+	endpoint := fmt.Sprintf(
+		"https://%s/v1/projects/%s/locations/%s/publishers/google/models/%s:generateContent",
+		host, projectID, location, model,
+	)
+
+	genCfg := map[string]any{
+		"temperature":     0.3,
+		"maxOutputTokens": 2048,
+	}
+	if expectJSON {
+		genCfg["responseMimeType"] = "application/json"
+	}
+
+	payload := map[string]any{
+		"systemInstruction": map[string]any{
+			"parts": []map[string]string{{"text": systemPrompt}},
+		},
+		"contents": []map[string]any{
+			{"role": "user", "parts": []map[string]string{{"text": userPrompt}}},
+		},
+		"generationConfig": genCfg,
+	}
+
+	bodyBytes, _ := json.Marshal(payload)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(bodyBytes))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+
+	client := &http.Client{Timeout: 35 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode >= 300 {
+		return "", fmt.Errorf("vertex ai error (%d): %s", resp.StatusCode, string(raw))
+	}
+
+	var parsed struct {
+		Candidates []struct {
+			Content struct {
+				Parts []struct {
+					Text string `json:"text"`
+				} `json:"parts"`
+			} `json:"content"`
+		} `json:"candidates"`
+	}
+	if err := json.Unmarshal(raw, &parsed); err != nil || len(parsed.Candidates) == 0 || len(parsed.Candidates[0].Content.Parts) == 0 {
+		return "", fmt.Errorf("empty vertex ai response")
+	}
+	return parsed.Candidates[0].Content.Parts[0].Text, nil
+}

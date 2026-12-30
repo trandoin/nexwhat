@@ -147,8 +147,11 @@ func (a *App) resolveOrgLLMConfig(orgID uuid.UUID) (provider, model, apiKey stri
 		}
 	}
 
+	if a.Config.AI.VertexProjectID != "" {
+		return "vertex", a.Config.AI.VertexModel, "vertex-sa"
+	}
 	if a.Config.AI.GoogleKey != "" {
-		return "google", "gemini-2.0-flash", a.Config.AI.GoogleKey
+		return "google", "gemini-2.5-flash", a.Config.AI.GoogleKey
 	}
 	if a.Config.AI.OpenAIKey != "" {
 		return "openai", "gpt-4o-mini", a.Config.AI.OpenAIKey
@@ -169,6 +172,9 @@ func (a *App) callAgentLLM(ctx context.Context, orgID uuid.UUID, systemPrompt, u
 	client := &http.Client{Timeout: 35 * time.Second}
 
 	switch provider {
+	case "vertex":
+		return a.callVertexAI(ctx, model, systemPrompt, userPrompt, expectJSON)
+
 	case "google", "gemini":
 		url := fmt.Sprintf("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s", model, apiKey)
 		genCfg := map[string]any{"temperature": 0.3, "maxOutputTokens": 2048}
