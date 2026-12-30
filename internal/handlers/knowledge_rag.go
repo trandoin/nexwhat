@@ -236,8 +236,8 @@ func (a *App) retrieveOrgRAGContext(ctx context.Context, orgID uuid.UUID, query 
 
 // ListKnowledgeDocuments returns all RAG knowledge documents uploaded by the current organization.
 func (a *App) ListKnowledgeDocuments(r *fastglue.Request) error {
-	orgID := a.getOrgID(r)
-	if orgID == uuid.Nil {
+	orgID, err := a.getOrgID(r)
+	if err != nil {
 		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, "Organization context required", nil, "")
 	}
 
@@ -257,8 +257,8 @@ func (a *App) ListKnowledgeDocuments(r *fastglue.Request) error {
 
 // UploadKnowledgeDocument ingests a business PDF, TXT, MD, or CSV file into the per-business Vector RAG store.
 func (a *App) UploadKnowledgeDocument(r *fastglue.Request) error {
-	orgID := a.getOrgID(r)
-	if orgID == uuid.Nil {
+	orgID, userID, err := a.getOrgAndUserID(r)
+	if err != nil {
 		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, "Organization context required", nil, "")
 	}
 
@@ -293,7 +293,6 @@ func (a *App) UploadKnowledgeDocument(r *fastglue.Request) error {
 		title = strings.TrimSuffix(fileHeader.Filename, filepath.Ext(fileHeader.Filename))
 	}
 
-	userID := a.getUserID(r)
 	var createdBy *uuid.UUID
 	if userID != uuid.Nil {
 		createdBy = &userID
@@ -342,8 +341,8 @@ func (a *App) UploadKnowledgeDocument(r *fastglue.Request) error {
 
 // AddKnowledgeSource ingests a Website URL or raw Q&A / policy text into the per-business Vector RAG store.
 func (a *App) AddKnowledgeSource(r *fastglue.Request) error {
-	orgID := a.getOrgID(r)
-	if orgID == uuid.Nil {
+	orgID, userID, err := a.getOrgAndUserID(r)
+	if err != nil {
 		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, "Organization context required", nil, "")
 	}
 
@@ -404,7 +403,6 @@ func (a *App) AddKnowledgeSource(r *fastglue.Request) error {
 		}
 	}
 
-	userID := a.getUserID(r)
 	var createdBy *uuid.UUID
 	if userID != uuid.Nil {
 		createdBy = &userID
@@ -435,9 +433,9 @@ func (a *App) AddKnowledgeSource(r *fastglue.Request) error {
 
 // DeleteKnowledgeDocument deletes a document and all of its Vector RAG chunks for the current organization.
 func (a *App) DeleteKnowledgeDocument(r *fastglue.Request) error {
-	orgID := a.getOrgID(r)
+	orgID, orgErr := a.getOrgID(r)
 	docID, err := uuid.Parse(r.RequestCtx.UserValue("id").(string))
-	if err != nil || orgID == uuid.Nil {
+	if err != nil || orgErr != nil || orgID == uuid.Nil {
 		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, "Invalid document ID", nil, "")
 	}
 
@@ -452,8 +450,8 @@ func (a *App) DeleteKnowledgeDocument(r *fastglue.Request) error {
 
 // SearchKnowledgeRAG lets a business test what chunks the Vector RAG engine retrieves for any customer question.
 func (a *App) SearchKnowledgeRAG(r *fastglue.Request) error {
-	orgID := a.getOrgID(r)
-	if orgID == uuid.Nil {
+	orgID, err := a.getOrgID(r)
+	if err != nil {
 		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, "Organization context required", nil, "")
 	}
 
