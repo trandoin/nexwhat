@@ -11,11 +11,23 @@ export const apiClient = axios.create({
   }
 })
 
-// Request interceptor for token injection
+function getCookie(name: string): string | null {
+  const match = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'))
+  return match ? decodeURIComponent(match[1]) : null
+}
+
+// Request interceptor for token & CSRF injection
 apiClient.interceptors.request.use((config) => {
   const token = localStorage.getItem('nexwhat_admin_token')
   if (token && token !== 'cookie_session') {
     config.headers.Authorization = `Bearer ${token}`
+  }
+  const method = (config.method || '').toUpperCase()
+  if (method === 'POST' || method === 'PUT' || method === 'DELETE' || method === 'PATCH') {
+    const csrfToken = getCookie('whm_csrf')
+    if (csrfToken) {
+      config.headers['X-CSRF-Token'] = csrfToken
+    }
   }
   return config
 })
