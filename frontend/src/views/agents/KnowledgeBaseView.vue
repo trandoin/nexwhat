@@ -24,13 +24,11 @@ const activeTab = ref<'upload' | 'url' | 'text'>('upload')
 
 // Upload state
 const selectedFile = ref<File | null>(null)
-const uploadTitle = ref('')
 const uploading = ref(false)
 const dragActive = ref(false)
 
 // URL / Text state
 const sourceUrl = ref('')
-const textTitle = ref('')
 const textContent = ref('')
 const addingSource = ref(false)
 
@@ -62,9 +60,6 @@ function handleFileInput(e: Event) {
   const f = input.files?.[0]
   if (f) {
     selectedFile.value = f
-    if (!uploadTitle.value) {
-      uploadTitle.value = f.name.replace(/\.[^.]+$/, '')
-    }
   }
 }
 
@@ -73,9 +68,6 @@ function handleDrop(e: DragEvent) {
   const f = e.dataTransfer?.files?.[0]
   if (f) {
     selectedFile.value = f
-    if (!uploadTitle.value) {
-      uploadTitle.value = f.name.replace(/\.[^.]+$/, '')
-    }
   }
 }
 
@@ -84,10 +76,10 @@ async function submitUpload() {
   uploading.value = true
   toast.value = null
   try {
-    await knowledgeRagService.upload(selectedFile.value, uploadTitle.value.trim() || undefined)
-    toast.value = { type: 'success', message: `"${selectedFile.value.name}" extracted, chunked, and indexed into your business Vector RAG database.` }
+    const autoTitle = selectedFile.value.name.replace(/\.[^.]+$/, '')
+    await knowledgeRagService.upload(selectedFile.value, autoTitle)
+    toast.value = { type: 'success', message: `"${selectedFile.value.name}" automatically extracted and indexed into your Knowledge Base.` }
     selectedFile.value = null
-    uploadTitle.value = ''
     await loadDocuments()
   } catch (err: any) {
     toast.value = { type: 'error', message: err?.response?.data?.message || 'Failed to upload & index file' }
@@ -127,13 +119,13 @@ async function submitText() {
   addingSource.value = true
   toast.value = null
   try {
+    const firstLine = textContent.value.trim().split('\n')[0].slice(0, 60)
     await knowledgeRagService.addSource({
       source_type: 'text',
-      title: textTitle.value.trim() || 'Business Q&A / Policy',
+      title: firstLine || 'Business Knowledge Note',
       content: textContent.value.trim()
     })
-    toast.value = { type: 'success', message: 'Business knowledge saved and embedded into your Vector RAG database.' }
-    textTitle.value = ''
+    toast.value = { type: 'success', message: 'Business knowledge saved and indexed automatically.' }
     textContent.value = ''
     await loadDocuments()
   } catch (err: any) {
@@ -295,21 +287,20 @@ onMounted(loadDocuments)
               </label>
             </div>
 
-            <div class="flex flex-col sm:flex-row gap-3">
-              <input
-                v-model="uploadTitle"
-                type="text"
-                placeholder="Document title (e.g. 2026 Product Pricing & Brochure)"
-                class="flex-1 px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/[0.1] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60"
-              />
+            <div v-if="selectedFile" class="flex items-center justify-between gap-3 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25">
+              <div class="flex items-center gap-2 min-w-0">
+                <FileText class="w-4 h-4 text-emerald-400 shrink-0" />
+                <span class="text-xs font-semibold text-white truncate">{{ selectedFile.name }}</span>
+                <span class="text-[11px] text-slate-400 font-mono shrink-0">({{ formatBytes(selectedFile.size) }})</span>
+              </div>
               <button
                 @click="submitUpload"
-                :disabled="!selectedFile || uploading"
-                class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs uppercase tracking-wider transition flex items-center justify-center gap-2 disabled:opacity-50"
+                :disabled="uploading"
+                class="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs uppercase tracking-wider transition flex items-center justify-center gap-2 disabled:opacity-50 shrink-0"
               >
                 <Loader2 v-if="uploading" class="w-4 h-4 animate-spin" />
                 <Sparkles v-else class="w-4 h-4" />
-                {{ uploading ? 'Extracting & Embedding...' : 'Index into RAG' }}
+                {{ uploading ? 'Indexing...' : 'Add to Knowledge Base' }}
               </button>
             </div>
           </div>
@@ -338,29 +329,23 @@ onMounted(loadDocuments)
             </p>
           </div>
 
-          <!-- Tab 3: Raw Text / Q&A -->
+          <!-- Tab 3: Raw Text / Q&A (Zero-friction: paste & save, title auto-generated) -->
           <div v-else class="space-y-3">
-            <input
-              v-model="textTitle"
-              type="text"
-              placeholder="Title (e.g. Return Policy & Delivery Timings)"
-              class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/[0.1] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60"
-            />
             <textarea
               v-model="textContent"
               rows="5"
               placeholder="Paste your FAQs, product catalog details, store timings, pricing tiers, or policies here..."
-              class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/[0.1] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60"
+              class="w-full px-4 py-3 rounded-xl bg-black/40 border border-white/[0.1] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60"
             />
             <div class="flex justify-end">
               <button
                 @click="submitText"
                 :disabled="!textContent.trim() || addingSource"
-                class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs uppercase tracking-wider transition flex items-center gap-2 disabled:opacity-50"
+                class="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs uppercase tracking-wider transition flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 <Loader2 v-if="addingSource" class="w-4 h-4 animate-spin" />
                 <Sparkles v-else class="w-4 h-4" />
-                {{ addingSource ? 'Indexing...' : 'Save & Embed' }}
+                {{ addingSource ? 'Indexing...' : 'Save Knowledge' }}
               </button>
             </div>
           </div>

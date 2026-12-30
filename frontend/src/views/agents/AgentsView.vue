@@ -161,7 +161,7 @@ onMounted(loadAgents)
 </script>
 
 <template>
-  <div class="min-h-full bg-[#0a0a0b] text-slate-100 px-4 sm:px-8 py-6 max-w-[1360px] mx-auto space-y-8">
+  <div class="min-h-full bg-[#080c14] text-slate-100 px-4 sm:px-8 py-6 max-w-[1360px] mx-auto space-y-8">
     <!-- Top Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>

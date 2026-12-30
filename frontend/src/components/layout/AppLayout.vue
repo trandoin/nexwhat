@@ -148,12 +148,12 @@ const handleLogout = async () => {
 </script>
 
 <template>
-  <div class="flex h-screen bg-[#0a0a0b] light:bg-gray-50">
+  <div class="flex h-screen bg-[#080c14] light:bg-gray-50">
     <!-- Skip link for accessibility -->
     <a href="#main-content" class="skip-link">{{ $t('nav.skipToMain') }}</a>
 
     <!-- Mobile header -->
-    <header class="fixed top-0 left-0 right-0 z-50 flex h-12 items-center justify-between border-b border-white/[0.08] light:border-gray-200 bg-[#0a0a0b]/95 light:bg-white/95 backdrop-blur-sm px-3 md:hidden">
+    <header class="fixed top-0 left-0 right-0 z-50 flex h-12 items-center justify-between border-b border-white/[0.08] light:border-gray-200 bg-[#080c14]/95 light:bg-white/95 backdrop-blur-sm px-3 md:hidden">
       <RouterLink to="/dashboard" class="flex items-center gap-2">
         <NexWhatLogo size="xs" :showBadge="false" />
       </RouterLink>
@@ -180,7 +180,7 @@ const handleLogout = async () => {
     <!-- Sidebar -->
     <aside
       :class="[
-        'flex flex-col border-r border-white/[0.08] light:border-gray-200 bg-[#0a0a0b] light:bg-white transition-all duration-300',
+        'flex flex-col border-r border-white/[0.08] light:border-gray-200 bg-[#080c14] light:bg-white transition-all duration-300',
         'fixed inset-y-0 left-0 z-40 md:relative',
         'transform md:transform-none',
         isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0',
@@ -253,7 +253,7 @@ const handleLogout = async () => {
                       title="Unread messages"
                     >
                       <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                      <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500 ring-2 ring-[#0a0a0b] light:ring-white" />
+                      <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500 ring-2 ring-[#080c14] light:ring-white" />
                     </span>
                   </div>
                   <span :class="isCollapsed && 'md:sr-only'">{{ $t(item.name) }}</span>
@@ -328,7 +328,7 @@ const handleLogout = async () => {
     </aside>
 
     <!-- Main content -->
-    <main id="main-content" class="flex-1 flex flex-col overflow-hidden pt-12 md:pt-0 bg-[#0a0a0b] light:bg-gray-50 relative" role="main">
+    <main id="main-content" class="flex-1 flex flex-col overflow-hidden pt-12 md:pt-0 bg-[#080c14] light:bg-gray-50 relative" role="main">
       <!-- Instant top navigation loading indicator so tab clicks always give immediate feedback -->
       <div
         v-if="isRouteLoading"

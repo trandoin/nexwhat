@@ -263,7 +263,7 @@ onMounted(loadStudioData)
     Loading Agent Studio...
   </div>
 
-  <div v-else-if="agent && playbook" class="flex flex-col h-full bg-[#0a0a0b] text-slate-100">
+  <div v-else-if="agent && playbook" class="flex flex-col h-full bg-[#080c14] text-slate-100">
     <!-- Top Studio Header -->
     <header class="shrink-0 h-14 px-4 sm:px-6 border-b border-white/[0.08] flex items-center justify-between gap-3 bg-[#0c0e14]">
       <div class="flex items-center gap-3 min-w-0">

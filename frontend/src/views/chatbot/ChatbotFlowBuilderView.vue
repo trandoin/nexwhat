@@ -792,28 +792,54 @@ onMounted(async () => {
       </Button>
     </div>
 
-    <!-- AI Workflow Architect Bar (Prompt -> Full Visual Flow) -->
+    <!-- AI Workflow Architect Bar (Prompt -> Full Visual Flow + 1-click quick templates) -->
     <div
       v-if="showAIFlowBar"
-      class="px-4 py-2.5 border-b border-emerald-500/25 bg-emerald-950/20 flex items-center gap-2.5 shrink-0"
+      class="px-4 py-2.5 border-b border-emerald-500/25 bg-emerald-950/20 space-y-2 shrink-0"
     >
-      <Wand2 class="w-4 h-4 text-emerald-400 shrink-0" />
-      <Input
-        v-model="aiFlowPrompt"
-        placeholder="Describe the workflow you want (e.g. 'Lead capture for a real estate project: ask 2BHK/3BHK, budget, book site visit, or transfer to sales')..."
-        class="h-8 text-xs flex-1 bg-background/80 border-emerald-500/30"
-        @keydown.enter.prevent="generateFlowWithAI"
-      />
-      <Button
-        size="sm"
-        :disabled="isGeneratingFlow || !aiFlowPrompt.trim()"
-        class="h-8 text-xs bg-emerald-500 hover:bg-emerald-400 text-black font-bold gap-1.5 shrink-0"
-        @click="generateFlowWithAI"
-      >
-        <Loader2 v-if="isGeneratingFlow" class="w-3.5 h-3.5 animate-spin" />
-        <Sparkles v-else class="w-3.5 h-3.5" />
-        {{ isGeneratingFlow ? 'Building...' : 'Generate Workflow' }}
-      </Button>
+      <div class="flex items-center gap-2.5">
+        <Wand2 class="w-4 h-4 text-emerald-400 shrink-0" />
+        <Input
+          v-model="aiFlowPrompt"
+          placeholder="Describe the workflow you want (e.g. 'Lead capture for a real estate project: ask 2BHK/3BHK, budget, book site visit, or transfer to sales')..."
+          class="h-8 text-xs flex-1 bg-background/80 border-emerald-500/30"
+          @keydown.enter.prevent="generateFlowWithAI"
+        />
+        <Button
+          size="sm"
+          :disabled="isGeneratingFlow || !aiFlowPrompt.trim()"
+          class="h-8 text-xs bg-emerald-500 hover:bg-emerald-400 text-black font-bold gap-1.5 shrink-0"
+          @click="generateFlowWithAI"
+        >
+          <Loader2 v-if="isGeneratingFlow" class="w-3.5 h-3.5 animate-spin" />
+          <Sparkles v-else class="w-3.5 h-3.5" />
+          {{ isGeneratingFlow ? 'Building...' : 'Generate Workflow' }}
+        </Button>
+      </div>
+      <div class="flex items-center gap-1.5 flex-wrap">
+        <span class="text-[11px] text-slate-400">1-click start:</span>
+        <button
+          type="button"
+          class="px-2.5 py-1 rounded-full text-[11px] bg-white/[0.04] hover:bg-emerald-500/15 border border-white/[0.08] hover:border-emerald-500/30 text-slate-300 hover:text-emerald-300 transition"
+          @click="aiFlowPrompt = 'Lead qualification workflow: greet customer, ask name, product interest, and budget, then confirm and hand over hot leads to sales'; generateFlowWithAI()"
+        >
+          Lead Qualification
+        </button>
+        <button
+          type="button"
+          class="px-2.5 py-1 rounded-full text-[11px] bg-white/[0.04] hover:bg-emerald-500/15 border border-white/[0.08] hover:border-emerald-500/30 text-slate-300 hover:text-emerald-300 transition"
+          @click="aiFlowPrompt = 'Customer support workflow: greet customer, offer menu for Order Status, Refund Request, or Talk to Human, collect order ID and transfer refunds to a human agent'; generateFlowWithAI()"
+        >
+          Support &amp; Handoff
+        </button>
+        <button
+          type="button"
+          class="px-2.5 py-1 rounded-full text-[11px] bg-white/[0.04] hover:bg-emerald-500/15 border border-white/[0.08] hover:border-emerald-500/30 text-slate-300 hover:text-emerald-300 transition"
+          @click="aiFlowPrompt = 'Appointment booking workflow: greet customer, ask full name, preferred date and time slot, confirm booking and send confirmation summary'; generateFlowWithAI()"
+        >
+          Appointment Booking
+        </button>
+      </div>
     </div>
 
     <!-- Main: canvas + right panel -->
