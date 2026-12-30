@@ -21,7 +21,7 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Switch } from '@/components/ui/switch'
-import { Key, Trash2, Save, Copy, AlertTriangle } from 'lucide-vue-next'
+import { Key, Trash2, Save, Copy, AlertTriangle, Download } from 'lucide-vue-next'
 import { IconButton } from '@/components/shared'
 
 interface APIKey {
@@ -56,6 +56,27 @@ const form = ref({ name: '', expires_at: '' })
 const isKeyDisplayOpen = ref(false)
 const newlyCreatedKey = ref<{ key: string } | null>(null)
 const createdKeyId = ref<string | null>(null)
+const apiBaseOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://nexwhat.nexteir.in'
+
+function downloadCreatedKeyCsv() {
+  const rawKey = newlyCreatedKey.value?.key || ''
+  if (!rawKey) return
+  const keyName = (form.value.name || 'nexwhat-key').trim()
+  const sampleCurl = `curl -H "X-API-Key: ${rawKey}" ${apiBaseOrigin}/api/contacts`
+  const esc = (v: string) => `"${v.replace(/"/g, '""')}"`
+  const csv = [
+    ['name', 'api_key', 'base_url', 'sample_curl', 'created_at'].join(','),
+    [esc(keyName), esc(rawKey), esc(apiBaseOrigin), esc(sampleCurl), esc(new Date().toISOString())].join(',')
+  ].join('\n')
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `nexwhat-api-key-${keyName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`
+  a.click()
+  URL.revokeObjectURL(url)
+  toast.success('API Key CSV downloaded')
+}
 
 const isExpired = computed(() => {
   if (!apiKey.value?.expires_at) return false
@@ -268,11 +289,15 @@ onMounted(async () => {
           </div>
           <div class="bg-muted p-3 rounded-lg text-sm">
             <p class="font-medium mb-1">{{ $t('apiKeys.usage') }}:</p>
-            <code class="text-xs">curl -H "X-API-Key: {{ newlyCreatedKey?.key }}" https://your-api.com/api/contacts</code>
+            <code class="text-xs break-all">curl -H "X-API-Key: {{ newlyCreatedKey?.key }}" {{ apiBaseOrigin }}/api/contacts</code>
           </div>
         </div>
-        <DialogFooter>
-          <Button size="sm" @click="isKeyDisplayOpen = false; if (createdKeyId) router.replace(`/settings/api-keys/${createdKeyId}`)">{{ $t('common.done') }}</Button>
+        <DialogFooter class="flex items-center justify-between gap-2 sm:justify-between">
+          <Button variant="outline" size="sm" @click="downloadCreatedKeyCsv">
+            <Download class="h-4 w-4 mr-1.5" />
+            Download CSV
+          </Button>
+          <Button size="sm" @click="isKeyDisplayOpen = false; router.replace('/settings/api-keys')">{{ $t('common.done') }}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

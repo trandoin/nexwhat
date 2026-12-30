@@ -9,7 +9,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { PageHeader, DataTable, SearchInput, DeleteConfirmDialog, IconButton, ErrorState, type Column } from '@/components/shared'
 import { toast } from 'vue-sonner'
-import { Plus, Trash2, Pencil, Key, BookOpen } from 'lucide-vue-next'
+import { Plus, Trash2, Pencil, Key, BookOpen, Download } from 'lucide-vue-next'
 import { getErrorMessage } from '@/lib/api-utils'
 import { formatDate } from '@/lib/utils'
 import { useSearchPagination } from '@/composables/useSearchPagination'
@@ -77,9 +77,11 @@ async function fetchItems() {
 async function deleteAPIKey() {
   if (!keyToDelete.value) return
   isDeleting.value = true
+  const deletedId = keyToDelete.value.id
   try {
-    await apiKeysService.delete(keyToDelete.value.id)
-    await fetchItems()
+    await apiKeysService.delete(deletedId)
+    apiKeys.value = apiKeys.value.filter(k => k.id !== deletedId)
+    totalItems.value = Math.max(0, totalItems.value - 1)
     toast.success(t('common.deletedSuccess', { resource: t('resources.APIKey') }))
     isDeleteDialogOpen.value = false
     keyToDelete.value = null
@@ -91,11 +93,40 @@ async function deleteAPIKey() {
 }
 
 async function toggleActive(key: APIKey) {
+  const nextState = !key.is_active
+  key.is_active = nextState
   try {
-    await apiKeysService.update(key.id, { is_active: !key.is_active })
-    await fetchItems()
-    toast.success(key.is_active ? t('common.disabledSuccess', { resource: t('resources.APIKey', 'API Key') }) : t('common.enabledSuccess', { resource: t('resources.APIKey', 'API Key') }))
-  } catch (e) { toast.error(getErrorMessage(e, t('common.failedToggle', { resource: t('resources.apiKey', 'API key') }))) }
+    await apiKeysService.update(key.id, { is_active: nextState })
+    toast.success(nextState ? t('common.enabledSuccess', { resource: t('resources.APIKey', 'API Key') }) : t('common.disabledSuccess', { resource: t('resources.APIKey', 'API Key') }))
+  } catch (e) {
+    key.is_active = !nextState
+    toast.error(getErrorMessage(e, t('common.failedToggle', { resource: t('resources.apiKey', 'API key') })))
+  }
+}
+
+function exportApiKeysCsv() {
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://nexwhat.nexteir.in'
+  const esc = (v: string) => `"${String(v || '').replace(/"/g, '""')}"`
+  const rows = [
+    ['name', 'key_prefix', 'status', 'base_url', 'created_at', 'expires_at', 'last_used_at'].join(','),
+    ...apiKeys.value.map(k => [
+      esc(k.name),
+      esc(`whm_${k.key_prefix}...`),
+      esc(k.is_active ? 'active' : 'disabled'),
+      esc(origin),
+      esc(k.created_at),
+      esc(k.expires_at || 'never'),
+      esc(k.last_used_at || '')
+    ].join(','))
+  ].join('\n')
+  const blob = new Blob([rows], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'nexwhat-api-keys.csv'
+  a.click()
+  URL.revokeObjectURL(url)
+  toast.success('API Keys exported to CSV')
 }
 
 function formatDateTime(dateStr: string | null) { return dateStr ? formatDate(dateStr, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : t('apiKeys.never') }
@@ -109,6 +140,9 @@ onMounted(() => fetchItems())
     <PageHeader :title="$t('apiKeys.title')" :subtitle="$t('apiKeys.subtitle')" :icon="Key" icon-gradient="bg-gradient-to-br from-amber-500 to-orange-600 shadow-amber-500/20" back-link="/settings">
       <template #actions>
         <div class="flex items-center gap-2">
+          <Button v-if="apiKeys.length > 0" variant="ghost" size="sm" @click="exportApiKeysCsv">
+            <Download class="h-4 w-4 mr-1.5" />Export CSV
+          </Button>
           <RouterLink to="/api-docs">
             <Button variant="ghost" size="sm"><BookOpen class="h-4 w-4 mr-2" />API Docs</Button>
           </RouterLink>

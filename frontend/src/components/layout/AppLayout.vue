@@ -126,10 +126,16 @@ const visibleSections = computed(() => {
 
 const mainSections = computed(() => visibleSections.value.filter(s => !s.pinBottom))
 const bottomSections = computed(() => visibleSections.value.filter(s => s.pinBottom))
-const settingsNavTabs = computed(() => {
-  if (!route.path.startsWith('/settings')) return []
-  const settingsItem = bottomSections.value.flatMap(s => s.items).find(i => i.path === '/settings')
-  return settingsItem?.children || []
+const horizontalSubTabs = computed(() => {
+  if (route.path.startsWith('/settings')) {
+    const settingsItem = bottomSections.value.flatMap(s => s.items).find(i => i.path === '/settings')
+    return settingsItem?.children || []
+  }
+  if (route.path.startsWith('/chatbot')) {
+    const chatbotItem = mainSections.value.flatMap(s => s.items).find(i => i.path === '/chatbot')
+    return chatbotItem?.children || []
+  }
+  return []
 })
 
 function isChildActive(childPaths: string[] | undefined): boolean {
@@ -271,27 +277,6 @@ const handleLogout = async () => {
                     {{ contactsStore.totalUnreadCount }}
                   </span>
                 </RouterLink>
-
-                <!-- Submenu items -->
-                <template v-if="item.children && item.active && !isCollapsed">
-                  <RouterLink
-                    v-for="child in item.children"
-                    :key="child.path"
-                    :to="child.path"
-                    :class="[
-                      'flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[12px] transition-all duration-200 ml-4',
-                      route.path === child.path
-                        ? 'bg-emerald-500/10 text-emerald-300 font-semibold light:bg-emerald-50 light:text-emerald-700'
-                        : 'text-slate-400 hover:text-white hover:bg-white/[0.03] light:text-gray-500 light:hover:text-gray-800'
-                    ]"
-                    role="menuitem"
-                    :aria-current="route.path === child.path ? 'page' : undefined"
-                    @click="isMobileMenuOpen = false"
-                  >
-                    <component :is="child.icon" class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>{{ $t(child.name) }}</span>
-                  </RouterLink>
-                </template>
               </template>
             </div>
           </template>
@@ -357,21 +342,21 @@ const handleLogout = async () => {
         </RouterLink>
       </div>
 
-      <!-- Horizontal Settings Navigation Bar (replaces cluttered vertical sidebar dropdown) -->
+      <!-- Horizontal Sub-Navigation Bar (Settings & Chatbot — keeps left sidebar ultra-clean) -->
       <div
-        v-if="settingsNavTabs.length > 0"
-        class="shrink-0 border-b border-white/[0.08] light:border-gray-200 bg-[#0d1017]/95 light:bg-white/95 backdrop-blur-sm px-4 py-2 overflow-x-auto"
+        v-if="horizontalSubTabs.length > 0"
+        class="shrink-0 border-b border-white/[0.08] light:border-gray-200 bg-[#0d121d]/95 light:bg-white/95 backdrop-blur-sm px-4 py-2 overflow-x-auto"
       >
         <div class="flex items-center gap-1.5 min-w-max">
           <RouterLink
-            v-for="tab in settingsNavTabs"
+            v-for="tab in horizontalSubTabs"
             :key="tab.path"
             :to="tab.locked ? (authStore.hasActivePlan ? `/settings/billing?upgrade=${tab.planFeature}` : '/settings/billing?locked=true') : tab.path"
             :class="[
               'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all duration-150',
               tab.locked
                 ? 'text-slate-500 hover:text-amber-300 hover:bg-amber-500/10 light:text-gray-400'
-                : (route.path === tab.path || (tab.path !== '/settings' && route.path.startsWith(tab.path + '/')))
+                : (route.path === tab.path || (tab.path !== '/settings' && tab.path !== '/chatbot' && route.path.startsWith(tab.path + '/')))
                   ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold shadow-sm light:bg-emerald-50 light:text-emerald-700 light:border-emerald-200'
                   : 'text-slate-400 hover:text-white hover:bg-white/[0.06] border border-transparent light:text-gray-600 light:hover:text-gray-900 light:hover:bg-gray-100'
             ]"
