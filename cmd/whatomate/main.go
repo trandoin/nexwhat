@@ -153,8 +153,15 @@ func runServer(args []string) {
 	}
 	lo.Info("Connected to PostgreSQL")
 
-	// Ensure new Agentic, Platform Settings & Campaign tables/columns exist safely without re-running full admin seeding
-	if err := db.AutoMigrate(&models.AIAgent{}, &models.AgentConversationState{}, &models.BulkMessageCampaign{}, &models.PlatformSetting{}); err != nil {
+	// Ensure new Agentic, Knowledge RAG, Platform Settings & Campaign tables/columns exist safely without re-running full admin seeding
+	if err := db.AutoMigrate(
+		&models.AIAgent{},
+		&models.AgentConversationState{},
+		&models.BulkMessageCampaign{},
+		&models.PlatformSetting{},
+		&models.KnowledgeDocument{},
+		&models.KnowledgeChunk{},
+	); err != nil {
 		lo.Warn("Incremental schema sync warning", "error", err)
 	}
 
@@ -919,6 +926,13 @@ func setupRoutes(g *fastglue.Fastglue, app *handlers.App, lo logf.Logger, basePa
 	g.GET("/api/products/{id}", app.GetCatalogProduct)
 	g.PUT("/api/products/{id}", app.UpdateCatalogProduct)
 	g.DELETE("/api/products/{id}", app.DeleteCatalogProduct)
+
+	// Per-Business Vector Knowledge Base (PDF / Docs / URL RAG)
+	g.GET("/api/knowledge/documents", app.ListKnowledgeDocuments)
+	g.POST("/api/knowledge/upload", app.UploadKnowledgeDocument)
+	g.POST("/api/knowledge/text", app.AddKnowledgeSource)
+	g.DELETE("/api/knowledge/documents/{id}", app.DeleteKnowledgeDocument)
+	g.POST("/api/knowledge/search", app.SearchKnowledgeRAG)
 
 	// Super Admin Authentication (Email OTP & Security Gate)
 	g.POST("/api/admin/auth/verify-passcode", app.VerifyAdminPasscode)

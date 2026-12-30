@@ -1300,4 +1300,45 @@ export const ivrFlowsService = {
   getAudioUrl: (filename: string) => `${api.defaults.baseURL}/ivr-flows/audio/${encodeURIComponent(filename)}`
 }
 
+export interface KnowledgeDocumentItem {
+  id: string
+  organization_id: string
+  title: string
+  source_type: string
+  file_name?: string
+  source_url?: string
+  file_size: number
+  status: string
+  error_message?: string
+  chunk_count: number
+  raw_preview?: string
+  created_at: string
+}
+
+export interface RAGSearchMatch {
+  document_id: string
+  document_title: string
+  chunk_index: number
+  content: string
+  score: number
+}
+
+export const knowledgeRagService = {
+  list: () =>
+    api.get<{ documents: KnowledgeDocumentItem[]; total_chunks: number }>('/knowledge/documents'),
+  upload: (file: File, title?: string) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    if (title) formData.append('title', title)
+    return api.post<KnowledgeDocumentItem>('/knowledge/upload', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+  },
+  addSource: (data: { title?: string; source_type: 'url' | 'text'; source_url?: string; content?: string }) =>
+    api.post<KnowledgeDocumentItem>('/knowledge/text', data),
+  delete: (id: string) => api.delete(`/knowledge/documents/${id}`),
+  search: (query: string, top_k = 5) =>
+    api.post<{ query: string; matches: RAGSearchMatch[] }>('/knowledge/search', { query, top_k })
+}
+
 export default api

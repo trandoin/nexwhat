@@ -22,7 +22,8 @@ import {
   PhoneCall,
   PhoneForwarded,
   ScrollText,
-  CreditCard
+  CreditCard,
+  BookOpen
 } from 'lucide-vue-next'
 import type { Component } from 'vue'
 import type { PlanFeature } from '@/stores/auth'
@@ -75,6 +76,13 @@ export const navigationSections: NavSection[] = [
         name: 'nav.aiAgents',
         path: '/agents',
         icon: Sparkles,
+        permission: 'settings.chatbot',
+        planFeature: 'chatbot'
+      },
+      {
+        name: 'nav.knowledgeBase',
+        path: '/knowledge-base',
+        icon: BookOpen,
         permission: 'settings.chatbot',
         planFeature: 'chatbot'
       },

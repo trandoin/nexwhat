@@ -451,10 +451,24 @@ onMounted(loadStudioData)
 
           <!-- KNOWS -->
           <div v-else-if="activeTab === 'knows'" class="space-y-3">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Attached Knowledge Library</span>
+            <div class="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-between gap-3">
+              <div>
+                <div class="text-xs font-bold text-emerald-300">Per-Business Vector RAG (PDFs, Docs &amp; URLs)</div>
+                <div class="text-[11px] text-slate-300 mt-0.5">
+                  Upload PDF brochures, price lists, or website URLs — this agent automatically searches them on every WhatsApp reply.
+                </div>
+              </div>
+              <RouterLink
+                to="/knowledge-base"
+                class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold shrink-0 transition"
+              >
+                Upload PDFs
+              </RouterLink>
+            </div>
+            <div class="flex items-center justify-between pt-1">
+              <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Attached AI Contexts</span>
               <RouterLink to="/chatbot/ai" class="text-xs text-emerald-400 hover:underline flex items-center gap-1">
-                <BookOpen class="h-3.5 w-3.5" /> Manage Library
+                <BookOpen class="h-3.5 w-3.5" /> Manage AI Contexts
               </RouterLink>
             </div>
             <div v-if="knowledgeList.length === 0" class="rounded-xl border border-dashed border-white/10 p-6 text-center text-xs text-slate-400">

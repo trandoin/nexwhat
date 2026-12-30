@@ -839,7 +839,7 @@ func (a *App) runAgentTurn(
 		return "I've notified our team and handed this conversation over to a human specialist. Someone will be with you shortly!", updatedFields, true, "Customer requested human assistance / complex support"
 	}
 
-	// Load attached Knowledge Library content (AIContext records)
+	// Load attached Knowledge Library content (AIContext records) + Per-Business Vector RAG chunks
 	var knowledgeSnippets []string
 	if len(agent.KnowledgeIDs) > 0 {
 		var contexts []models.AIContext
@@ -849,6 +849,12 @@ func (a *App) runAgentTurn(
 					knowledgeSnippets = append(knowledgeSnippets, fmt.Sprintf("[%s]: %s", c.Name, c.StaticContent))
 				}
 			}
+		}
+	}
+	// Per-business Vector RAG retrieval from uploaded PDFs, docs, and URLs
+	if ragMatches := a.retrieveOrgRAGContext(ctx, orgID, userMsg, 5); len(ragMatches) > 0 {
+		for _, m := range ragMatches {
+			knowledgeSnippets = append(knowledgeSnippets, fmt.Sprintf("[Doc: %s | Relevance %.2f]: %s", m.DocumentTitle, m.Score, m.Content))
 		}
 	}
 

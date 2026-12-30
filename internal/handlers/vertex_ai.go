@@ -264,3 +264,153 @@ func (a *App) callVertexAI(ctx context.Context, model, systemPrompt, userPrompt 
 	}
 	return parsed.Candidates[0].Content.Parts[0].Text, nil
 }
+
+// embedTextVertexAI generates a dense semantic vector embedding using Vertex AI text-embedding-004.
+func (a *App) embedTextVertexAI(ctx context.Context, text string) ([]float64, error) {
+	pCfg, _ := a.getEffectivePlatformAIConfig()
+	projectID := strings.TrimSpace(pCfg.VertexProjectID)
+	if projectID == "" {
+		return nil, fmt.Errorf("vertex project_id not configured")
+	}
+	location := strings.TrimSpace(pCfg.VertexLocation)
+	if location == "" || location == "global" {
+		// text-embedding-004 requires a regional Vertex AI endpoint
+		location = "us-central1"
+	}
+
+	accessToken, err := a.getVertexAccessToken(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	endpoint := fmt.Sprintf(
+		"https://%s-aiplatform.googleapis.com/v1/projects/%s/locations/%s/publishers/google/models/text-embedding-004:predict",
+		location, projectID, location,
+	)
+
+	payload := map[string]any{
+		"instances": []map[string]string{
+			{"content": text},
+		},
+	}
+	bodyBytes, _ := json.Marshal(payload)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(bodyBytes))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+
+	client := &http.Client{Timeout: 20 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("vertex embedding error (%d): %s", resp.StatusCode, string(raw))
+	}
+
+	var parsed struct {
+		Predictions []struct {
+			Embeddings struct {
+				Values []float64 `json:"values"`
+			} `json:"embeddings"`
+		} `json:"predictions"`
+	}
+	if err := json.Unmarshal(raw, &parsed); err != nil || len(parsed.Predictions) == 0 || len(parsed.Predictions[0].Embeddings.Values) == 0 {
+		return nil, fmt.Errorf("empty vertex embedding response")
+	}
+	return parsed.Predictions[0].Embeddings.Values, nil
+}
+
+// extractPDFTextWithVertexAI extracts clean, structured text from any PDF (including scanned brochures/price lists) via Vertex AI.
+func (a *App) extractPDFTextWithVertexAI(ctx context.Context, pdfBytes []byte) (string, error) {
+	pCfg, _ := a.getEffectivePlatformAIConfig()
+	projectID := strings.TrimSpace(pCfg.VertexProjectID)
+	if projectID == "" {
+		return "", fmt.Errorf("vertex project_id not configured")
+	}
+	model := strings.TrimSpace(pCfg.DefaultModel)
+	if model == "" {
+		model = "gemini-3.1-flash-lite-preview"
+	}
+	location := strings.TrimSpace(pCfg.VertexLocation)
+	if location == "" || strings.HasPrefix(strings.ToLower(model), "gemini-3") {
+		location = "global"
+	}
+
+	accessToken, err := a.getVertexAccessToken(ctx)
+	if err != nil {
+		return "", err
+	}
+
+	host := fmt.Sprintf("%s-aiplatform.googleapis.com", location)
+	if location == "global" {
+		host = "aiplatform.googleapis.com"
+	}
+	endpoint := fmt.Sprintf(
+		"https://%s/v1/projects/%s/locations/%s/publishers/google/models/%s:generateContent",
+		host, projectID, location, model,
+	)
+
+	b64 := base64.StdEncoding.EncodeToString(pdfBytes)
+	payload := map[string]any{
+		"contents": []map[string]any{
+			{
+				"role": "user",
+				"parts": []map[string]any{
+					{
+						"inlineData": map[string]string{
+							"mimeType": "application/pdf",
+							"data":     b64,
+						},
+					},
+					{
+						"text": "Extract ALL factual text, product names, prices, tables, FAQs, policies, phone numbers, and details from this PDF verbatim in clean plain text. Preserve structure with headings and bullet points. Do not add commentary.",
+					},
+				},
+			},
+		},
+		"generationConfig": map[string]any{
+			"temperature":     0.0,
+			"maxOutputTokens": 8192,
+		},
+	}
+
+	bodyBytes, _ := json.Marshal(payload)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(bodyBytes))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+
+	client := &http.Client{Timeout: 60 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode >= 300 {
+		return "", fmt.Errorf("vertex pdf extraction error (%d): %s", resp.StatusCode, string(raw))
+	}
+
+	var parsed struct {
+		Candidates []struct {
+			Content struct {
+				Parts []struct {
+					Text string `json:"text"`
+				} `json:"parts"`
+			} `json:"content"`
+		} `json:"candidates"`
+	}
+	if err := json.Unmarshal(raw, &parsed); err != nil || len(parsed.Candidates) == 0 || len(parsed.Candidates[0].Content.Parts) == 0 {
+		return "", fmt.Errorf("empty pdf extraction response")
+	}
+	return strings.TrimSpace(parsed.Candidates[0].Content.Parts[0].Text), nil
+}

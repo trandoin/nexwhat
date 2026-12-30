@@ -278,6 +278,12 @@ const router = createRouter({
           meta: { permission: 'settings.chatbot', planFeature: 'chatbot' }
         },
         {
+          path: 'knowledge-base',
+          name: 'knowledge-base',
+          component: () => import('@/views/agents/KnowledgeBaseView.vue'),
+          meta: { permission: 'settings.chatbot', planFeature: 'chatbot' }
+        },
+        {
           path: 'chatbot',
           name: 'chatbot',
           component: () => import('@/views/chatbot/ChatbotView.vue'),
@@ -577,7 +583,7 @@ function getRoutePlanFeature(path: string): PlanFeature | undefined {
   if (path === '/settings/billing' || path.startsWith('/settings/billing/') || path === '/profile') {
     return undefined
   }
-  if (path.startsWith('/chatbot') || path.startsWith('/agents') || path.startsWith('/settings/chatbot')) {
+  if (path.startsWith('/chatbot') || path.startsWith('/agents') || path.startsWith('/knowledge-base') || path.startsWith('/settings/chatbot')) {
     return 'chatbot'
   }
   if (path.startsWith('/calling')) {
