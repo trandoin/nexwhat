@@ -299,6 +299,7 @@ const industriesList = [
             <span class="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-bold">0%</span>
           </a>
           <RouterLink to="/articles" class="px-3 py-2 rounded-lg hover:text-emerald-400 transition-colors">Articles</RouterLink>
+          <RouterLink to="/api-docs" class="px-3 py-2 rounded-lg hover:text-emerald-400 transition-colors">API Docs</RouterLink>
           <RouterLink to="/about" class="px-3 py-2 rounded-lg hover:text-emerald-400 transition-colors">About Us</RouterLink>
         </nav>
 
@@ -416,6 +417,7 @@ const industriesList = [
         <div class="space-y-2 pt-1 text-sm font-medium text-white/80">
           <a href="/#pricing" @click="isMobileOpen = false" class="block py-1 hover:text-emerald-400">Pricing</a>
           <a href="/#direct-billing" @click="isMobileOpen = false" class="block py-1 hover:text-emerald-400">Zero Markup Model</a>
+          <RouterLink to="/api-docs" @click="isMobileOpen = false" class="block py-1 hover:text-emerald-400">API Docs</RouterLink>
           <RouterLink to="/about" @click="isMobileOpen = false" class="block py-1 hover:text-emerald-400">About Us</RouterLink>
         </div>
 

@@ -122,6 +122,20 @@ const router = createRouter({
       meta: { requiresAuth: false }
     },
     {
+      path: '/api-docs',
+      name: 'api-docs',
+      component: () => import('@/views/pages/ApiDocsView.vue'),
+      meta: { requiresAuth: false }
+    },
+    {
+      path: '/developers',
+      redirect: '/api-docs'
+    },
+    {
+      path: '/docs',
+      redirect: '/api-docs'
+    },
+    {
       path: '/services/broadcast',
       name: 'service-broadcast',
       component: () => import('@/views/pages/services/BroadcastView.vue'),

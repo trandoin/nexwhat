@@ -65,6 +65,7 @@ import { ExternalLink, Sparkles, ShieldCheck, Zap } from 'lucide-vue-next'
       <div>
         <h4 class="text-xs font-semibold text-white uppercase tracking-wider mb-3">Company & Legal</h4>
         <ul class="space-y-2 text-xs text-slate-400">
+          <li><RouterLink to="/api-docs" class="hover:text-emerald-400 transition-colors">Developer API Docs</RouterLink></li>
           <li><RouterLink to="/articles" class="hover:text-emerald-400 transition-colors">WhatsApp Articles & Guides</RouterLink></li>
           <li><RouterLink to="/about" class="hover:text-emerald-400 transition-colors">About NexWhat</RouterLink></li>
           <li><a href="https://nexteir.in" target="_blank" rel="noopener noreferrer" class="hover:text-emerald-400 transition-colors inline-flex items-center gap-1">Nexteir (<span class="underline">nexteir.in</span>) <ExternalLink class="w-2.5 h-2.5 opacity-70" /></a></li>
@@ -85,6 +86,7 @@ import { ExternalLink, Sparkles, ShieldCheck, Zap } from 'lucide-vue-next'
         <span class="text-slate-400">Powered by <a href="https://nexteir.in" target="_blank" rel="noopener noreferrer" class="text-emerald-400 hover:text-emerald-300 underline font-medium">Nexteir (nexteir.in)</a></span>
       </div>
       <div class="flex items-center gap-6">
+        <RouterLink to="/api-docs" class="hover:text-slate-400 transition-colors">API Docs</RouterLink>
         <RouterLink to="/whatsapp/privacy-policy" class="hover:text-slate-400 transition-colors">Privacy</RouterLink>
         <RouterLink to="/whatsapp/terms" class="hover:text-slate-400 transition-colors">Terms</RouterLink>
         <RouterLink to="/whatsapp/data-deletion" class="hover:text-slate-400 transition-colors">Data Deletion</RouterLink>
