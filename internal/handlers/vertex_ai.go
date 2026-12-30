@@ -190,7 +190,11 @@ func (a *App) callVertexAI(ctx context.Context, model, systemPrompt, userPrompt 
 		model = strings.TrimSpace(a.Config.AI.VertexModel)
 	}
 	if model == "" {
-		model = "gemini-2.5-flash"
+		model = "gemini-3.1-flash-lite-preview"
+	}
+	// Gemini 3.x models on Vertex AI are served via the global endpoint
+	if strings.HasPrefix(strings.ToLower(model), "gemini-3") {
+		location = "global"
 	}
 
 	accessToken, err := a.getVertexAccessToken(ctx)

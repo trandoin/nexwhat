@@ -358,14 +358,14 @@ func setDefaults(cfg *Config) {
 			loc = strings.TrimSpace(os.Getenv("GCP_LOCATION"))
 		}
 		if loc == "" {
-			loc = "asia-south1"
+			loc = "global"
 		}
 		cfg.AI.VertexLocation = loc
 	}
 	if cfg.AI.VertexModel == "" {
 		m := strings.TrimSpace(os.Getenv("DEFAULT_MODEL"))
 		if m == "" {
-			m = "gemini-2.5-flash"
+			m = "gemini-3.1-flash-lite-preview"
 		}
 		cfg.AI.VertexModel = m
 	}
