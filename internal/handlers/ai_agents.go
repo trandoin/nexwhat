@@ -822,6 +822,14 @@ func (a *App) runAgentTurn(
 		updatedFields[k] = v
 	}
 
+	// Layers 1 & 2: Input sanitization, secret redaction, prompt-injection firewall, and identity probe guard
+	inGuard := applyInboundGuardrails(agent.Name, userMsg)
+	if inGuard.ShortCircuit {
+		safeReply, _ := applyOutboundGuardrails(agent.Name, inGuard.ShortCircuitText)
+		return safeReply, updatedFields, false, ""
+	}
+	userMsg = inGuard.SanitizedInput
+
 	msgLower := strings.ToLower(strings.TrimSpace(userMsg))
 
 	// Always-on human handover check
@@ -848,7 +856,7 @@ func (a *App) runAgentTurn(
 	histJSON, _ := json.Marshal(history)
 	foundJSON, _ := json.Marshal(updatedFields)
 
-	systemPrompt := fmt.Sprintf(`You are "%s", a WhatsApp Business AI Agent.
+	systemPrompt := wrapSystemPromptWithGuardrails(agent.Name, fmt.Sprintf(`You are "NexWhat AI", acting as "%s", a WhatsApp Business AI Agent.
 Follow this Playbook strictly:
 %s
 
@@ -864,7 +872,7 @@ Return STRICT JSON (no markdown):
   "extracted_fields": {"field_key": "value_if_mentioned_by_user"},
   "handover": false,
   "handover_reason": ""
-}`, agent.Name, string(pbJSON), strings.Join(knowledgeSnippets, "\n"), pb.Tone, pb.ReplyLength, string(foundJSON))
+}`, agent.Name, string(pbJSON), strings.Join(knowledgeSnippets, "\n"), pb.Tone, pb.ReplyLength, string(foundJSON)))
 
 	userPrompt := fmt.Sprintf("Recent history: %s\n\nLatest customer message: %s", string(histJSON), userMsg)
 
@@ -881,7 +889,9 @@ Return STRICT JSON (no markdown):
 					updatedFields[k] = strings.TrimSpace(v)
 				}
 			}
-			return parsed.Reply, updatedFields, parsed.Handover, parsed.HandoverReason
+			// Layers 6, 7 & 8: Post-generation brand/vendor scrubber, policy safety & eval scoring
+			safeReply, _ := applyOutboundGuardrails(agent.Name, parsed.Reply)
+			return safeReply, updatedFields, parsed.Handover, parsed.HandoverReason
 		}
 	}
 

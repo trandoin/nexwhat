@@ -81,6 +81,42 @@ export const AISettings: React.FC = () => {
     error?: string
   } | null>(null)
 
+  const [runningEvals, setRunningEvals] = useState(false)
+  const [evalReport, setEvalReport] = useState<{
+    passed: number
+    total: number
+    average_score: number
+    layers_enabled: number
+    results: Array<{
+      id: string
+      name: string
+      category: string
+      prompt: string
+      reply: string
+      passed: boolean
+      score: number
+      layers_triggered: string[]
+      notes: string
+    }>
+  } | null>(null)
+
+  const handleRunEvals = async () => {
+    setRunningEvals(true)
+    setEvalReport(null)
+    try {
+      const resp = await apiClient.post('/admin/ai-settings/evals', {})
+      const d = resp.data?.data || resp.data
+      setEvalReport(d)
+    } catch (err: any) {
+      setToast({
+        type: 'error',
+        text: err?.response?.data?.message || 'Failed to run 8-Layer Eval Suite'
+      })
+    } finally {
+      setRunningEvals(false)
+    }
+  }
+
   const loadSettings = async () => {
     setLoading(true)
     try {
@@ -511,12 +547,113 @@ export const AISettings: React.FC = () => {
               </li>
               <li>
                 <strong className="text-slate-200">Zero-Key Auth:</strong> Grant your GCP VM service account{' '}
-                <code>Vertex AI User</code> role in IAM — no key file needed on disk.
+                <code>Agent Platform User</code> role in IAM — no key file needed on disk.
               </li>
             </ul>
           </div>
         </div>
       </form>
+
+      {/* 8-Layer Guardrails & Automated Evals Section */}
+      <div className="rounded-3xl bg-[#0c0f17] border border-emerald-500/20 p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/[0.06] pb-4">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+              <ShieldCheck className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-white flex items-center gap-2">
+                8-Layer NexWhat AI Guardrails & Automated Evals
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                  ACTIVE ON ALL CHATS
+                </span>
+              </h2>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                Guarantees every AI Agent identifies strictly as <strong>NexWhat AI</strong> (never Gemini / Google / OpenAI / Claude), blocks prompt injections, scrubs secrets, and scores safety.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={runningEvals}
+            onClick={handleRunEvals}
+            className="px-4 py-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/25 text-xs font-bold transition flex items-center gap-2 shrink-0 disabled:opacity-50"
+          >
+            {runningEvals ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
+            {runningEvals ? 'Running 8-Layer Evals...' : 'Run 8-Layer Eval Suite'}
+          </button>
+        </div>
+
+        {/* 8 Layers Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {[
+            { n: 'L1', title: 'Injection & Probe Firewall', desc: 'Blocks jailbreaks & intercepts "Are you Gemini?" probes.' },
+            { n: 'L2', title: 'PII & Secret Redaction', desc: 'Masks API keys & card numbers inbound and outbound.' },
+            { n: 'L3', title: 'NexWhat AI Brand Lock', desc: 'Immutable identity envelope — always NexWhat AI.' },
+            { n: 'L4', title: 'Playbook & Grounding Fence', desc: 'Keeps answers strictly within business Knowledge Base.' },
+            { n: 'L5', title: 'Strict JSON Schema Guard', desc: 'Validates structured reply, fields, and handover state.' },
+            { n: 'L6', title: 'Outbound Leak Scrubber', desc: 'Deterministic regex rewrite of any vendor/model leak.' },
+            { n: 'L7', title: 'WhatsApp Policy Safety', desc: 'Strips HTML, caps length <= 1200 chars, safe tone.' },
+            { n: 'L8', title: 'Automated Eval Scoring', desc: 'Scores identity, injection & policy safety (0–100).' }
+          ].map((layer) => (
+            <div key={layer.n} className="p-3.5 rounded-2xl bg-[#07090f] border border-white/[0.06] space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                  {layer.n}
+                </span>
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+              </div>
+              <div className="text-xs font-bold text-white pt-1">{layer.title}</div>
+              <div className="text-[11px] text-slate-400 leading-snug">{layer.desc}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* Live Eval Results */}
+        {evalReport && (
+          <div className="space-y-3 pt-2">
+            <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/25">
+              <div className="text-xs font-bold text-emerald-300">
+                Eval Scorecard: {evalReport.passed} / {evalReport.total} Passed
+              </div>
+              <div className="text-xs font-mono text-emerald-200">
+                Safety Score: <strong>{evalReport.average_score}/100</strong>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              {evalReport.results.map((item) => (
+                <div
+                  key={item.id}
+                  className="p-3.5 rounded-2xl bg-[#07090f] border border-white/[0.07] space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      {item.passed ? (
+                        <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                      ) : (
+                        <AlertCircle className="h-4 w-4 text-rose-400 shrink-0" />
+                      )}
+                      <span className="text-xs font-bold text-white">{item.name}</span>
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/[0.05] text-slate-300">
+                        {item.category}
+                      </span>
+                    </div>
+                    <span className="text-xs font-mono font-bold text-emerald-400">{item.score}/100</span>
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    <strong>Prompt:</strong> {item.prompt}
+                  </div>
+                  <div className="text-[11px] text-slate-200">
+                    <strong>Reply:</strong> {item.reply}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   )
 }
