@@ -538,7 +538,7 @@ func (a *App) AddKnowledgeSource(r *fastglue.Request) error {
 		}
 		maxPages := req.MaxPages
 		if maxPages <= 0 {
-			maxPages = 8
+			maxPages = 10
 		}
 		if maxPages > 15 {
 			maxPages = 15

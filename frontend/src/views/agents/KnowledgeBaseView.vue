@@ -29,9 +29,7 @@ const uploading = ref(false)
 const dragActive = ref(false)
 
 // URL / Text state
-const urlTitle = ref('')
 const sourceUrl = ref('')
-const maxPages = ref(8)
 const textTitle = ref('')
 const textContent = ref('')
 const addingSource = ref(false)
@@ -103,18 +101,22 @@ async function submitUrl() {
   addingSource.value = true
   toast.value = null
   try {
+    let autoTitle = sourceUrl.value.trim()
+    try {
+      autoTitle = new URL(autoTitle).hostname.replace(/^www\./, '')
+    } catch {
+      // keep raw URL
+    }
     await knowledgeRagService.addSource({
       source_type: 'url',
-      title: urlTitle.value.trim() || sourceUrl.value.trim(),
-      source_url: sourceUrl.value.trim(),
-      max_pages: maxPages.value
+      title: autoTitle,
+      source_url: sourceUrl.value.trim()
     })
-    toast.value = { type: 'success', message: `Website crawled (up to ${maxPages.value} pages via Jina Reader + Sitemap) and indexed into your Vector RAG database.` }
-    urlTitle.value = ''
+    toast.value = { type: 'success', message: `Website "${autoTitle}" automatically crawled and indexed into your Knowledge Base.` }
     sourceUrl.value = ''
     await loadDocuments()
   } catch (err: any) {
-    toast.value = { type: 'error', message: err?.response?.data?.message || 'Failed to scrape URL' }
+    toast.value = { type: 'error', message: err?.response?.data?.message || 'Failed to crawl website' }
   } finally {
     addingSource.value = false
   }
@@ -312,44 +314,27 @@ onMounted(loadDocuments)
             </div>
           </div>
 
-          <!-- Tab 2: Website URL -->
+          <!-- Tab 2: Website URL (Zero-friction: just paste URL, system auto-crawls key pages) -->
           <div v-else-if="activeTab === 'url'" class="space-y-3">
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <input
-                v-model="urlTitle"
-                type="text"
-                placeholder="Title (e.g. Company Website & Pricing)"
-                class="sm:col-span-2 px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/[0.1] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60"
-              />
-              <select
-                v-model.number="maxPages"
-                class="px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/[0.1] text-xs text-white focus:outline-none focus:border-emerald-500/60"
-              >
-                <option :value="1">Single page only</option>
-                <option :value="5">Crawl up to 5 pages</option>
-                <option :value="8">Crawl up to 8 pages (Recommended)</option>
-                <option :value="15">Deep crawl up to 15 pages</option>
-              </select>
-            </div>
             <div class="flex flex-col sm:flex-row gap-3">
               <input
                 v-model="sourceUrl"
                 type="url"
-                placeholder="https://yourbusiness.com"
-                class="flex-1 px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/[0.1] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60"
+                placeholder="Paste your website URL (e.g. https://yourbusiness.com)"
+                class="flex-1 px-4 py-3 rounded-xl bg-black/40 border border-white/[0.1] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60"
               />
               <button
                 @click="submitUrl"
                 :disabled="!sourceUrl.trim() || addingSource"
-                class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs uppercase tracking-wider transition flex items-center justify-center gap-2 disabled:opacity-50"
+                class="px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs uppercase tracking-wider transition flex items-center justify-center gap-2 disabled:opacity-50 shrink-0"
               >
                 <Loader2 v-if="addingSource" class="w-4 h-4 animate-spin" />
                 <Globe v-else class="w-4 h-4" />
-                {{ addingSource ? 'Crawling Site...' : 'Crawl & Index' }}
+                {{ addingSource ? 'Indexing Website...' : 'Add Website' }}
               </button>
             </div>
             <p class="text-[11px] text-slate-400">
-              Powered by Jina Reader + Sitemap Discovery — renders React, Next.js, Shopify &amp; WordPress sites into clean Markdown and prioritizes Pricing, Services, About &amp; FAQ pages.
+              NexWhat automatically discovers and reads your key pages (Home, Pricing, Services, About &amp; FAQs) — no setup needed.
             </p>
           </div>
 

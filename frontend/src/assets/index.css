@@ -3,43 +3,38 @@
 @tailwind utilities;
 
 @layer base {
-  /* Dark-first: Linear/Vercel inspired dark mode */
+  /* Dark-first: Refined Obsidian-Slate & WhatsApp Emerald (WATI / AiSensy / FinStream aesthetic) */
   :root {
-    /* True black background like Linear/Vercel */
-    --background: 0 0% 2.5%;
-    --foreground: 0 0% 98%;
+    --background: 222 36% 5%;
+    --foreground: 210 40% 98%;
 
-    /* Glass morphism cards - slightly transparent */
-    --card: 0 0% 5%;
-    --card-foreground: 0 0% 98%;
-    --popover: 0 0% 7%;
-    --popover-foreground: 0 0% 98%;
+    --card: 222 30% 8%;
+    --card-foreground: 210 40% 98%;
+    --popover: 222 28% 10%;
+    --popover-foreground: 210 40% 98%;
 
-    /* Emerald green primary (WhatsApp style) */
-    --primary: 160 84% 39%;
+    /* Vibrant WhatsApp Emerald */
+    --primary: 158 84% 40%;
     --primary-foreground: 0 0% 100%;
 
-    /* Subtle secondary/muted for glass effect */
-    --secondary: 0 0% 8%;
-    --secondary-foreground: 0 0% 90%;
-    --muted: 0 0% 10%;
-    --muted-foreground: 0 0% 55%;
-    --accent: 0 0% 10%;
-    --accent-foreground: 0 0% 98%;
+    --secondary: 222 24% 12%;
+    --secondary-foreground: 210 30% 92%;
+    --muted: 222 22% 14%;
+    --muted-foreground: 215 20% 62%;
+    --accent: 222 24% 14%;
+    --accent-foreground: 210 40% 98%;
 
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
 
-    /* Subtle borders - key for Linear look */
-    --border: 0 0% 12%;
-    --input: 0 0% 12%;
-    --ring: 160 84% 39%;
+    --border: 220 22% 16%;
+    --input: 220 22% 16%;
+    --ring: 158 84% 40%;
     --radius: 0.75rem;
 
-    /* Glass effect utilities */
-    --glass-bg: rgba(255, 255, 255, 0.03);
-    --glass-bg-hover: rgba(255, 255, 255, 0.06);
-    --glass-border: rgba(255, 255, 255, 0.06);
+    --glass-bg: rgba(16, 22, 34, 0.72);
+    --glass-bg-hover: rgba(24, 33, 50, 0.85);
+    --glass-border: rgba(148, 163, 184, 0.12);
   }
 
   /* Light mode - clean white like Vercel */
@@ -72,30 +67,43 @@
 
   /* Legacy dark class support */
   .dark {
-    --background: 0 0% 2.5%;
-    --foreground: 0 0% 98%;
-    --card: 0 0% 5%;
-    --card-foreground: 0 0% 98%;
-    --popover: 0 0% 7%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 160 84% 39%;
+    --background: 222 36% 5%;
+    --foreground: 210 40% 98%;
+    --card: 222 30% 8%;
+    --card-foreground: 210 40% 98%;
+    --popover: 222 28% 10%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 158 84% 40%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 0 0% 8%;
-    --secondary-foreground: 0 0% 90%;
-    --muted: 0 0% 10%;
-    --muted-foreground: 0 0% 55%;
-    --accent: 0 0% 10%;
-    --accent-foreground: 0 0% 98%;
+    --secondary: 222 24% 12%;
+    --secondary-foreground: 210 30% 92%;
+    --muted: 222 22% 14%;
+    --muted-foreground: 215 20% 62%;
+    --accent: 222 24% 14%;
+    --accent-foreground: 210 40% 98%;
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
-    --border: 0 0% 12%;
-    --input: 0 0% 12%;
-    --ring: 160 84% 39%;
+    --border: 220 22% 16%;
+    --input: 220 22% 16%;
+    --ring: 158 84% 40%;
 
-    /* Glass effect utilities */
-    --glass-bg: rgba(255, 255, 255, 0.03);
-    --glass-bg-hover: rgba(255, 255, 255, 0.06);
-    --glass-border: rgba(255, 255, 255, 0.06);
+    --glass-bg: rgba(16, 22, 34, 0.72);
+    --glass-bg-hover: rgba(24, 33, 50, 0.85);
+    --glass-border: rgba(148, 163, 184, 0.12);
+  }
+
+  html,
+  body {
+    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    letter-spacing: -0.01em;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   }
 }
 
