@@ -226,6 +226,10 @@ const router = createRouter({
           meta: { permission: 'chat', stableKey: true }
         },
         {
+          path: 'conversations/:contactId?',
+          redirect: (to) => to.params.contactId ? `/chat/${to.params.contactId}` : '/chat'
+        },
+        {
           path: 'profile',
           name: 'profile',
           component: () => import('@/views/profile/ProfileView.vue')

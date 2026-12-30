@@ -76,7 +76,8 @@ const errorRows = [
   { code: '200 / 201', meaning: 'Success', tip: 'Payload is wrapped inside { "status": "success", "data": { ... } }.' },
   { code: '400', meaning: 'Bad Request', tip: 'Check required fields (e.g. phone_number, template_name, or missing template params).' },
   { code: '401', meaning: 'Unauthorized', tip: 'Missing, expired, deactivated, or malformed X-API-Key (must start with whm_).' },
-  { code: '403', meaning: 'Forbidden', tip: 'The API key owner role lacks permission for this resource, or plan limit was reached.' },
+  { code: '402', meaning: 'Payment Required', tip: 'Your organization does not have an active subscription plan. Activate a plan in Settings → Billing.' },
+  { code: '403', meaning: 'Forbidden', tip: 'The API key owner role lacks permission for this resource, or your plan tier needs an upgrade (API Keys & Webhooks require Pro Max).' },
   { code: '404', meaning: 'Not Found', tip: 'Contact UUID, template name, or message media ID does not exist in your organization.' },
   { code: '429', meaning: 'Rate Limited', tip: 'Exceeded default 200 req/min limit. Back off briefly and retry.' },
   { code: '500', meaning: 'Server Error', tip: 'Check NexWhat server logs or Meta Cloud API error details in the response message.' }
@@ -409,7 +410,7 @@ const envelopeExample = `// Success envelope
               NexWhat API Documentation
             </h1>
             <p class="text-slate-400 text-sm sm:text-base leading-relaxed">
-              Connect any 3rd-party platform — billing apps like FinStream, CRMs, ERPs, or D2C stores — to your WhatsApp Business number using API keys and HMAC-signed webhooks.
+              Connect any 3rd-party platform — billing apps, CRMs, ERPs, or D2C stores — to your WhatsApp Business number using API keys and HMAC-signed webhooks.
             </p>
           </div>
 
@@ -526,7 +527,7 @@ const envelopeExample = `// Success envelope
                 <div class="text-xs font-bold text-emerald-400">STEP 03</div>
                 <h3 class="text-sm font-bold text-white">Register Outbound Webhook</h3>
                 <p class="text-xs text-slate-400 leading-relaxed">
-                  In <strong class="text-slate-200">Settings → Webhooks</strong>, point your HTTPS endpoint (e.g. FinStream's <code class="text-emerald-300">/api/webhooks/whatsapp-bot</code>), subscribe to <code class="text-emerald-300">message.incoming</code>, and set a signing secret.
+                  In <strong class="text-slate-200">Settings → Webhooks</strong>, point your HTTPS endpoint (e.g. your app's <code class="text-emerald-300">/api/webhooks/whatsapp-bot</code>), subscribe to <code class="text-emerald-300">message.incoming</code>, and set a signing secret.
                 </p>
               </div>
               <div class="p-5 rounded-2xl bg-white/[0.02] border border-white/[0.07] space-y-2">
@@ -888,7 +889,7 @@ const envelopeExample = `// Success envelope
 
           <!-- 9. SaaS Integration Blueprint -->
           <section id="blueprint" class="scroll-mt-24 space-y-4">
-            <h2 class="text-2xl font-bold text-white tracking-tight">9. 3rd-Party SaaS Blueprint (e.g., FinStream AI Billing Bot)</h2>
+            <h2 class="text-2xl font-bold text-white tracking-tight">9. 3rd-Party SaaS Blueprint (e.g., AI Billing & CRM Bot)</h2>
             <p class="text-sm text-slate-400">
               How external products use NexWhat as their WhatsApp transport layer without creating a separate Meta developer app:
             </p>
