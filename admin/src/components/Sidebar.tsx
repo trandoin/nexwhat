@@ -10,7 +10,8 @@ import {
   ExternalLink,
   ShieldCheck,
   CreditCard,
-  Lock
+  Lock,
+  Cpu
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 
@@ -27,7 +28,8 @@ export const Sidebar: React.FC = () => {
     { to: '/', label: 'Overview', icon: LayoutDashboard },
     { to: '/organizations', label: 'Customer Orgs', icon: Building2 },
     { to: '/plans', label: 'Plan Management', icon: Layers },
-    { to: '/permissions', label: 'Permission Matrix', icon: ShieldAlert }
+    { to: '/permissions', label: 'Permission Matrix', icon: ShieldAlert },
+    { to: '/ai-settings', label: 'AI Engine', icon: Cpu }
   ]
 
   return (
@@ -82,7 +84,7 @@ export const Sidebar: React.FC = () => {
         </div>
 
         <a
-          href="https://nexwhat.vegitofresh.com"
+          href="https://nexwhat.nexteir.in"
           target="_blank"
           rel="noreferrer"
           className="flex items-center justify-between px-3.5 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-white hover:bg-white/[0.04] transition-all"

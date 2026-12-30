@@ -178,16 +178,17 @@ func exchangeServiceAccountJWT(ctx context.Context, keyJSON []byte) (string, int
 
 // callVertexAI invokes Google Cloud Vertex AI Gemini generateContent endpoint.
 func (a *App) callVertexAI(ctx context.Context, model, systemPrompt, userPrompt string, expectJSON bool) (string, error) {
-	projectID := strings.TrimSpace(a.Config.AI.VertexProjectID)
+	pCfg, _ := a.getEffectivePlatformAIConfig()
+	projectID := strings.TrimSpace(pCfg.VertexProjectID)
 	if projectID == "" {
 		return "", fmt.Errorf("vertex project_id not configured")
 	}
-	location := strings.TrimSpace(a.Config.AI.VertexLocation)
+	location := strings.TrimSpace(pCfg.VertexLocation)
 	if location == "" {
-		location = "asia-south1"
+		location = "global"
 	}
 	if model == "" {
-		model = strings.TrimSpace(a.Config.AI.VertexModel)
+		model = strings.TrimSpace(pCfg.DefaultModel)
 	}
 	if model == "" {
 		model = "gemini-3.1-flash-lite-preview"

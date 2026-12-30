@@ -153,8 +153,8 @@ func runServer(args []string) {
 	}
 	lo.Info("Connected to PostgreSQL")
 
-	// Ensure new Agentic & Campaign tables/columns exist safely without re-running full admin seeding
-	if err := db.AutoMigrate(&models.AIAgent{}, &models.AgentConversationState{}, &models.BulkMessageCampaign{}); err != nil {
+	// Ensure new Agentic, Platform Settings & Campaign tables/columns exist safely without re-running full admin seeding
+	if err := db.AutoMigrate(&models.AIAgent{}, &models.AgentConversationState{}, &models.BulkMessageCampaign{}, &models.PlatformSetting{}); err != nil {
 		lo.Warn("Incremental schema sync warning", "error", err)
 	}
 
@@ -933,6 +933,9 @@ func setupRoutes(g *fastglue.Fastglue, app *handlers.App, lo logf.Logger, basePa
 	g.POST("/api/admin/organizations/{id}/link-whatsapp", app.AdminLinkWhatsApp)
 	g.GET("/api/admin/setup-requests", app.ListAdminSetupRequests)
 	g.PUT("/api/admin/setup-requests/{id}", app.UpdateAdminSetupRequest)
+	g.GET("/api/admin/ai-settings", app.GetAdminAISettings)
+	g.PUT("/api/admin/ai-settings", app.UpdateAdminAISettings)
+	g.POST("/api/admin/ai-settings/test", app.TestAdminAISettings)
 
 	// Serve embedded frontend (SPA)
 	if frontend.IsEmbedded() {

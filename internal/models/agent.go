@@ -47,3 +47,14 @@ type AgentConversationState struct {
 func (AgentConversationState) TableName() string {
 	return "agent_conversation_states"
 }
+
+// PlatformSetting stores global Super Admin platform configuration (e.g. AI Engine defaults)
+type PlatformSetting struct {
+	Key       string    `gorm:"size:100;primaryKey" json:"key"`
+	Value     JSONB     `gorm:"type:jsonb;default:'{}'" json:"value"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+func (PlatformSetting) TableName() string {
+	return "platform_settings"
+}

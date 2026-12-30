@@ -126,45 +126,85 @@ func defaultPlaybookFromBrief(brief string) (string, AgentPlaybook) {
 }
 
 // resolveOrgLLMConfig finds the best available LLM provider & API key for an organization.
-func (a *App) resolveOrgLLMConfig(orgID uuid.UUID) (provider, model, apiKey string) {
-	var settings models.ChatbotSettings
-	if err := a.DB.Where("organization_id = ?", orgID).First(&settings).Error; err == nil {
-		if settings.AI.APIKey != "" {
-			p := strings.ToLower(string(settings.AI.Provider))
-			m := settings.AI.Model
-			if m == "" {
-				switch p {
-				case "google", "gemini":
-					m = "gemini-2.0-flash"
-				case "anthropic":
-					m = "claude-3-5-sonnet-latest"
-				default:
-					p = "openai"
-					m = "gpt-4o-mini"
+func (a *App) resolveOrgLLMConfig(orgID uuid.UUID, preferWorkflowModel bool) (provider, model, apiKey string) {
+	if orgID != uuid.Nil {
+		var settings models.ChatbotSettings
+		if err := a.DB.Where("organization_id = ?", orgID).First(&settings).Error; err == nil {
+			if settings.AI.APIKey != "" {
+				p := strings.ToLower(string(settings.AI.Provider))
+				m := settings.AI.Model
+				if m == "" {
+					switch p {
+					case "google", "gemini":
+						m = "gemini-2.5-flash"
+					case "anthropic":
+						m = "claude-3-5-sonnet-latest"
+					default:
+						p = "openai"
+						m = "gpt-4o-mini"
+					}
 				}
+				return p, m, settings.AI.APIKey
 			}
-			return p, m, settings.AI.APIKey
 		}
 	}
 
-	if a.Config.AI.VertexProjectID != "" {
-		return "vertex", a.Config.AI.VertexModel, "vertex-sa"
+	pCfg, _ := a.getEffectivePlatformAIConfig()
+	selectedModel := pCfg.DefaultModel
+	if preferWorkflowModel && pCfg.WorkflowModel != "" {
+		selectedModel = pCfg.WorkflowModel
 	}
-	if a.Config.AI.GoogleKey != "" {
-		return "google", "gemini-2.5-flash", a.Config.AI.GoogleKey
+
+	switch pCfg.Provider {
+	case "vertex":
+		if pCfg.VertexProjectID != "" {
+			if selectedModel == "" {
+				selectedModel = "gemini-3.1-flash-lite-preview"
+			}
+			return "vertex", selectedModel, "vertex-sa"
+		}
+	case "google", "gemini":
+		if pCfg.GoogleAPIKey != "" {
+			if selectedModel == "" {
+				selectedModel = "gemini-2.5-flash"
+			}
+			return "google", selectedModel, pCfg.GoogleAPIKey
+		}
+	case "openai":
+		if pCfg.OpenAIAPIKey != "" {
+			if selectedModel == "" {
+				selectedModel = "gpt-4o-mini"
+			}
+			return "openai", selectedModel, pCfg.OpenAIAPIKey
+		}
+	case "anthropic":
+		if pCfg.AnthropicAPIKey != "" {
+			if selectedModel == "" {
+				selectedModel = "claude-3-5-sonnet-latest"
+			}
+			return "anthropic", selectedModel, pCfg.AnthropicAPIKey
+		}
 	}
-	if a.Config.AI.OpenAIKey != "" {
-		return "openai", "gpt-4o-mini", a.Config.AI.OpenAIKey
+
+	// Graceful fallback chain if primary provider isn't configured
+	if pCfg.VertexProjectID != "" {
+		return "vertex", selectedModel, "vertex-sa"
 	}
-	if a.Config.AI.AnthropicKey != "" {
-		return "anthropic", "claude-3-5-sonnet-latest", a.Config.AI.AnthropicKey
+	if pCfg.GoogleAPIKey != "" {
+		return "google", "gemini-2.5-flash", pCfg.GoogleAPIKey
+	}
+	if pCfg.OpenAIAPIKey != "" {
+		return "openai", "gpt-4o-mini", pCfg.OpenAIAPIKey
+	}
+	if pCfg.AnthropicAPIKey != "" {
+		return "anthropic", "claude-3-5-sonnet-latest", pCfg.AnthropicAPIKey
 	}
 	return "", "", ""
 }
 
-// callAgentLLM executes a prompt against OpenAI, Gemini, or Anthropic and returns the text response.
+// callAgentLLM executes a prompt against Vertex AI, Gemini, OpenAI, or Anthropic and returns the text response.
 func (a *App) callAgentLLM(ctx context.Context, orgID uuid.UUID, systemPrompt, userPrompt string, expectJSON bool) (string, error) {
-	provider, model, apiKey := a.resolveOrgLLMConfig(orgID)
+	provider, model, apiKey := a.resolveOrgLLMConfig(orgID, expectJSON)
 	if apiKey == "" {
 		return "", fmt.Errorf("no AI provider key configured")
 	}
