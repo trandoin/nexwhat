@@ -731,7 +731,22 @@ Return STRICT JSON (no markdown) with:
 			if strings.Contains(lower, "pincode") {
 				addField("pincode", "Pincode", "text", "What is your delivery pincode?")
 			}
-			summary = "Updated fields to extract and steps in the playbook."
+			// Also sync the "ask" step so the Steps tab immediately reflects the new fields
+			var labels []string
+			for _, f := range currentPB.FieldsToExtract {
+				labels = append(labels, f.Label)
+			}
+			for i := range currentPB.Steps {
+				if currentPB.Steps[i].Kind == "ask" {
+					currentPB.Steps[i].Title = "Collect key details: " + strings.Join(labels, ", ")
+					break
+				}
+			}
+			summary = "Added new fields to collect and synced Step 2."
+		}
+		if strings.Contains(lower, "never") || strings.Contains(lower, "don't") || strings.Contains(lower, "do not") || strings.Contains(lower, "discount") {
+			currentPB.Limits = append(currentPB.Limits, instruction)
+			summary = "Added rule to Limits."
 		}
 		if strings.Contains(lower, "never") || strings.Contains(lower, "don't") || strings.Contains(lower, "do not") {
 			currentPB.Limits = append(currentPB.Limits, instruction)

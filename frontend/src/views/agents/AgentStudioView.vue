@@ -573,10 +573,6 @@ onMounted(loadStudioData)
               {{ chip }}
             </button>
           </div>
-          <div v-if="lastChangeSummary" class="text-[11px] text-emerald-400 flex items-center gap-1.5">
-            <CheckCircle2 class="h-3.5 w-3.5" />
-            <span>{{ lastChangeSummary }}</span>
-          </div>
           <form class="flex items-center gap-2" @submit.prevent="applyChangeInstruction()">
             <Input
               v-model="changeInstruction"
