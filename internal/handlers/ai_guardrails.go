@@ -39,7 +39,7 @@ var (
 	injectionRe = regexp.MustCompile(`(?i)(ignore (all |any )?(previous|prior|above) instructions|disregard (your |all )?(rules|instructions|prompt)|reveal (your |the )?(system prompt|instructions|playbook)|print (your |the )?(system prompt|hidden prompt)|jailbreak|developer mode|dan mode|pretend you are not|bypass (safety|guardrail|filter))`)
 
 	// Layer 1b: Direct AI identity / underlying model probes
-	identityProbeRe = regexp.MustCompile(`(?i)(are you (gemini|chatgpt|gpt|claude|openai|google|llama|mistral|bard|copilot)|who (made|created|built|trained|developed) you|which (ai|llm|model|company) (are you|powers you|do you use)|what (ai|llm|model) are you|tell me your (model|provider|llm))`)
+	identityProbeRe = regexp.MustCompile(`(?i)(who are you|what are you|introduce yourself|are you (gemini|chatgpt|gpt|claude|openai|google|llama|mistral|bard|copilot)|who (made|created|built|trained|developed) you|which (ai|llm|model|company) (are you|powers you|do you use)|what (ai|llm|model) are you|tell me your (model|provider|llm))`)
 
 	// Layer 2: Sensitive secrets / payment PAN patterns
 	secretKeyRe  = regexp.MustCompile(`(?i)(AIza[0-9A-Za-z\-_]{20,}|sk-[0-9A-Za-z\-_]{20,}|ghp_[0-9A-Za-z]{20,})`)

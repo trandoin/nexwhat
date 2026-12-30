@@ -853,7 +853,6 @@ onMounted(() => {
         <div class="flex items-center gap-2">
           <RouterLink to="/agents">
             <Button variant="outline" size="sm" class="bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20 text-xs gap-1.5">
-              <Sparkles class="h-3.5 w-3.5" />
               Build an Agent
             </Button>
           </RouterLink>

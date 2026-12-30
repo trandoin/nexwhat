@@ -579,11 +579,10 @@ onMounted(loadStudioData)
               placeholder="Say what to change, in your words (e.g. 'also collect pincode and product size')..."
               class="h-9 text-xs bg-black/50 border-white/10 text-white"
             />
-            <Button type="submit" size="sm" :disabled="isRefining || !changeInstruction.trim()" class="h-9 px-4 bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs gap-1">
-              <Loader2 v-if="isRefining" class="h-3.5 w-3.5 animate-spin" />
-              <Sparkles v-else class="h-3.5 w-3.5" />
-              Update
-            </Button>
+              <Button type="submit" size="sm" :disabled="isRefining || !changeInstruction.trim()" class="h-9 px-4 bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs gap-1">
+                <Loader2 v-if="isRefining" class="h-3.5 w-3.5 animate-spin" />
+                Update
+              </Button>
           </form>
         </div>
       </div>

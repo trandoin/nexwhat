@@ -24,7 +24,8 @@ import {
   ScrollText,
   CreditCard,
   BookOpen,
-  ClipboardList
+  ClipboardList,
+  Cpu
 } from 'lucide-vue-next'
 import type { Component } from 'vue'
 import type { PlanFeature } from '@/stores/auth'
@@ -76,7 +77,7 @@ export const navigationSections: NavSection[] = [
       {
         name: 'nav.aiAgents',
         path: '/agents',
-        icon: Sparkles,
+        icon: Cpu,
         permission: 'settings.chatbot',
         planFeature: 'chatbot'
       },
@@ -93,12 +94,11 @@ export const navigationSections: NavSection[] = [
         icon: Bot,
         permission: 'settings.chatbot',
         planFeature: 'chatbot',
-        childPermissions: ['settings.chatbot', 'chatbot.keywords', 'flows.chatbot', 'chatbot.ai', 'transfers'],
+        childPermissions: ['settings.chatbot', 'chatbot.keywords', 'flows.chatbot', 'transfers'],
         children: [
           { name: 'nav.overview', path: '/chatbot', icon: Bot, permission: 'settings.chatbot', planFeature: 'chatbot' },
           { name: 'nav.keywords', path: '/chatbot/keywords', icon: Key, permission: 'chatbot.keywords', planFeature: 'chatbot' },
           { name: 'nav.workflows', path: '/chatbot/flows', icon: Workflow, permission: 'flows.chatbot', planFeature: 'chatbot' },
-          { name: 'nav.aiContexts', path: '/chatbot/ai', icon: Sparkles, permission: 'chatbot.ai', planFeature: 'chatbot' },
           { name: 'nav.transfers', path: '/chatbot/transfers', icon: UserX, permission: 'transfers', planFeature: 'chatbot' }
         ]
       }

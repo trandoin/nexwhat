@@ -897,7 +897,10 @@ Return STRICT JSON (no markdown):
 
 	userPrompt := fmt.Sprintf("Recent history: %s\n\nLatest customer message: %s", string(histJSON), userMsg)
 
-	if llmResp, err := a.callAgentLLM(ctx, orgID, systemPrompt, userPrompt, true); err == nil {
+	llmResp, llmErr := a.callAgentLLM(ctx, orgID, systemPrompt, userPrompt, true)
+	if llmErr != nil {
+		a.Log.Warn("AI Agent LLM call failed, using deterministic fallback", "error", llmErr, "agent", agent.Name)
+	} else {
 		var parsed struct {
 			Reply           string            `json:"reply"`
 			ExtractedFields map[string]string `json:"extracted_fields"`
@@ -933,12 +936,13 @@ Return STRICT JSON (no markdown):
 		return greeting, updatedFields, false, ""
 	}
 
-	// Ask for next missing required field
+	// Ask for next missing required field (capture at most 1 text field per turn in fallback mode)
+	capturedOne := false
 	for _, f := range pb.FieldsToExtract {
 		if f.Required && updatedFields[f.Key] == "" {
-			// If user gave a non-greeting message and we only had 1 turn, capture into first missing text field if appropriate
-			if len(history) >= 1 && f.Type == "text" && len(userMsg) > 1 && len(userMsg) < 120 && !strings.Contains(msgLower, "?") {
+			if !capturedOne && len(history) >= 1 && f.Type == "text" && len(userMsg) > 1 && len(userMsg) < 120 && !strings.Contains(msgLower, "?") {
 				updatedFields[f.Key] = strings.TrimSpace(userMsg)
+				capturedOne = true
 				continue
 			}
 			q := f.PromptHint

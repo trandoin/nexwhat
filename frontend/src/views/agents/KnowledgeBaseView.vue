@@ -299,7 +299,6 @@ onMounted(loadDocuments)
                 class="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs uppercase tracking-wider transition flex items-center justify-center gap-2 disabled:opacity-50 shrink-0"
               >
                 <Loader2 v-if="uploading" class="w-4 h-4 animate-spin" />
-                <Sparkles v-else class="w-4 h-4" />
                 {{ uploading ? 'Indexing...' : 'Add to Knowledge Base' }}
               </button>
             </div>
@@ -344,7 +343,6 @@ onMounted(loadDocuments)
                 class="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs uppercase tracking-wider transition flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 <Loader2 v-if="addingSource" class="w-4 h-4 animate-spin" />
-                <Sparkles v-else class="w-4 h-4" />
                 {{ addingSource ? 'Indexing...' : 'Save Knowledge' }}
               </button>
             </div>
