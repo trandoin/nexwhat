@@ -172,6 +172,7 @@ type WhatsAppConfig struct {
 }
 
 type AIConfig struct {
+	DefaultProvider       string `koanf:"default_provider"`
 	OpenAIKey             string `koanf:"openai_key"`
 	AnthropicKey          string `koanf:"anthropic_key"`
 	GoogleKey             string `koanf:"google_key"`

@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/shridarpatil/whatomate/internal/models"
+	"github.com/shridarpatil/whatomate/internal/whatsapp"
 	"github.com/valyala/fasthttp"
 	"github.com/zerodha/fastglue"
 )
@@ -96,7 +97,9 @@ func (a *App) HandleIncomingMessageForAIAgent(
 	}
 
 	// Send reply via WhatsApp Cloud API
-	waMsgID, err := a.WhatsApp.SendTextMessage(ctx, waAccount, contact.PhoneNumber, reply)
+	waClientAccount := a.toWhatsAppAccount(waAccount)
+	rcpt := whatsapp.Recipient{Phone: contact.PhoneNumber}
+	waMsgID, err := a.WhatsApp.SendTextMessage(ctx, waClientAccount, rcpt, reply)
 	if err != nil {
 		a.Log.Error("AI Agent failed to send WhatsApp reply", "error", err, "agent_id", agent.ID, "contact_id", contact.ID)
 		return false

@@ -837,7 +837,9 @@ func (a *App) runAgentTurn(
 		var contexts []models.AIContext
 		if err := a.DB.Where("organization_id = ? AND id IN ?", orgID, []string(agent.KnowledgeIDs)).Find(&contexts).Error; err == nil {
 			for _, c := range contexts {
-				knowledgeSnippets = append(knowledgeSnippets, fmt.Sprintf("[%s]: %s", c.Name, c.SystemPrompt))
+				if strings.TrimSpace(c.StaticContent) != "" {
+					knowledgeSnippets = append(knowledgeSnippets, fmt.Sprintf("[%s]: %s", c.Name, c.StaticContent))
+				}
 			}
 		}
 	}
