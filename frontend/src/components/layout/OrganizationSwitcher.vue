@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { organizationsService } from '@/services/api'
 import { toast } from 'vue-sonner'
-import { Building2, Plus, Loader2 } from 'lucide-vue-next'
+import { Building2, Plus, Loader2, ShieldCheck, ArrowUpRight } from 'lucide-vue-next'
 
 const props = defineProps<{
   collapsed?: boolean
@@ -165,6 +165,19 @@ const refreshOrgs = async () => {
       <div v-else class="text-[12px] text-muted-foreground px-1">
         No organizations found
       </div>
+
+      <!-- Direct 1-click Master Portal launcher (Super Admin only) -->
+      <a
+        v-if="isSuperAdmin"
+        href="/master-portal"
+        class="mt-2 flex items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 px-2.5 py-1.5 text-[12px] font-semibold text-emerald-300 light:text-emerald-700 transition-colors"
+      >
+        <span class="flex items-center gap-1.5">
+          <ShieldCheck class="h-3.5 w-3.5 text-emerald-400" />
+          Master Portal
+        </span>
+        <ArrowUpRight class="h-3.5 w-3.5 opacity-80" />
+      </a>
     </div>
 
     <!-- Collapsed view - just show icon with selected org initial -->

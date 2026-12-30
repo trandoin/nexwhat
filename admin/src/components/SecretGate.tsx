@@ -10,6 +10,7 @@ const STORAGE_KEY = 'nexwhat_master_unlocked'
 
 export const SecretGate: React.FC<SecretGateProps> = ({ children }) => {
   const [isUnlocked, setIsUnlocked] = useState<boolean>(false)
+  const [isCheckingSession, setIsCheckingSession] = useState<boolean>(true)
   const [passcode, setPasscode] = useState<string>('')
   const [error, setError] = useState<string | null>(null)
   const [isVerifying, setIsVerifying] = useState<boolean>(false)
@@ -25,7 +26,26 @@ export const SecretGate: React.FC<SecretGateProps> = ({ children }) => {
     const unlocked = sessionStorage.getItem(STORAGE_KEY) === 'true'
     if (unlocked) {
       setIsUnlocked(true)
+      setIsCheckingSession(false)
+      return
     }
+
+    // Seamless SSO: if user is already logged into NexWhat as a verified Super Admin (HttpOnly JWT cookie),
+    // automatically unlock the Master Portal without friction.
+    apiClient.get('/me')
+      .then((resp) => {
+        const me = resp.data?.data || resp.data
+        if (me && me.is_super_admin === true) {
+          sessionStorage.setItem(STORAGE_KEY, 'true')
+          setIsUnlocked(true)
+        }
+      })
+      .catch(() => {
+        // Not logged in as Super Admin — keep Security Gate locked
+      })
+      .finally(() => {
+        setIsCheckingSession(false)
+      })
   }, [])
 
   const handleVerify = async (e: React.FormEvent) => {
@@ -48,6 +68,14 @@ export const SecretGate: React.FC<SecretGateProps> = ({ children }) => {
       setError(err?.response?.data?.message || 'ACCESS DENIED: Invalid Master Security Code')
       setPasscode('')
     }
+  }
+
+  if (isCheckingSession) {
+    return (
+      <div className="min-h-screen bg-[#050608] flex items-center justify-center text-emerald-400 font-mono text-xs">
+        Verifying Super Admin Session...
+      </div>
+    )
   }
 
   if (isUnlocked) {

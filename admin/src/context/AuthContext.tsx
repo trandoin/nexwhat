@@ -26,18 +26,44 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       localStorage.removeItem('nexwhat_admin_user')
       setToken(null)
       setUser(null)
-      setIsLoading(false)
-      return
     }
-    if (savedUser && token) {
+
+    if (savedUser && token && token !== 'mock_jwt_token_super_admin_nexwhat') {
       try {
         setUser(JSON.parse(savedUser))
+        setIsLoading(false)
+        return
       } catch (e) {
         console.error('Failed to parse saved user', e)
       }
     }
-    setIsLoading(false)
-  }, [token])
+
+    // Seamless SSO: verify if the browser already holds a valid Super Admin HttpOnly JWT cookie
+    apiClient.get('/me')
+      .then((resp) => {
+        const me = resp.data?.data || resp.data
+        if (me && me.is_super_admin === true) {
+          const ssoUser: User = {
+            id: me.id || '',
+            email: me.email || '',
+            name: me.full_name || me.name || 'Super Admin',
+            role: me.role?.name || 'super_admin',
+            is_super_admin: true,
+            organization_id: me.organization_id || ''
+          }
+          localStorage.setItem('nexwhat_admin_token', 'cookie_session')
+          localStorage.setItem('nexwhat_admin_user', JSON.stringify(ssoUser))
+          setToken('cookie_session')
+          setUser(ssoUser)
+        }
+      })
+      .catch(() => {
+        // Not authenticated via cookie — will redirect to Email OTP login
+      })
+      .finally(() => {
+        setIsLoading(false)
+      })
+  }, [])
 
   const requestOtp = async (email: string): Promise<void> => {
     await apiClient.post('/admin/auth/request-otp', { email: email.trim() })

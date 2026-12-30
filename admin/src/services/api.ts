@@ -14,7 +14,7 @@ export const apiClient = axios.create({
 // Request interceptor for token injection
 apiClient.interceptors.request.use((config) => {
   const token = localStorage.getItem('nexwhat_admin_token')
-  if (token) {
+  if (token && token !== 'cookie_session') {
     config.headers.Authorization = `Bearer ${token}`
   }
   return config
