@@ -667,4 +667,21 @@ router.beforeEach((to, _from, next) => {
   next()
 })
 
+// Auto-recover when a lazy-loaded route chunk 404s after a new deployment
+// (prevents clicking a sidebar tab from silently doing nothing)
+router.onError((error, to) => {
+  const msg = String(error?.message || '')
+  if (
+    msg.includes('Failed to fetch dynamically imported module') ||
+    msg.includes('Importing a module script failed') ||
+    msg.includes('Loading chunk')
+  ) {
+    const reloadKey = `chunk_reload_${to.fullPath}`
+    if (!sessionStorage.getItem(reloadKey)) {
+      sessionStorage.setItem(reloadKey, '1')
+      window.location.assign(to.fullPath)
+    }
+  }
+})
+
 export default router

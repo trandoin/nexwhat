@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
@@ -31,6 +31,29 @@ const authStore = useAuthStore()
 const contactsStore = useContactsStore()
 const isCollapsed = ref(false)
 const isMobileMenuOpen = ref(false)
+const isRouteLoading = ref(false)
+
+let removeBeforeHook: (() => void) | null = null
+let removeAfterHook: (() => void) | null = null
+let removeErrorHook: (() => void) | null = null
+
+removeBeforeHook = router.beforeEach((to, from) => {
+  if (to.path !== from.path) {
+    isRouteLoading.value = true
+  }
+})
+removeAfterHook = router.afterEach(() => {
+  isRouteLoading.value = false
+})
+removeErrorHook = router.onError(() => {
+  isRouteLoading.value = false
+})
+
+onUnmounted(() => {
+  removeBeforeHook?.()
+  removeAfterHook?.()
+  removeErrorHook?.()
+})
 
 // Refresh user data and connect WebSocket on mount
 onMounted(async () => {
@@ -323,7 +346,15 @@ const handleLogout = async () => {
     </aside>
 
     <!-- Main content -->
-    <main id="main-content" class="flex-1 flex flex-col overflow-hidden pt-12 md:pt-0 bg-[#0a0a0b] light:bg-gray-50" role="main">
+    <main id="main-content" class="flex-1 flex flex-col overflow-hidden pt-12 md:pt-0 bg-[#0a0a0b] light:bg-gray-50 relative" role="main">
+      <!-- Instant top navigation loading indicator so tab clicks always give immediate feedback -->
+      <div
+        v-if="isRouteLoading"
+        class="absolute top-0 left-0 right-0 z-50 h-[2px] bg-emerald-500/20 overflow-hidden pointer-events-none"
+      >
+        <div class="h-full w-1/3 bg-gradient-to-r from-emerald-400 via-teal-300 to-emerald-500 animate-pulse rounded-full" />
+      </div>
+
       <!-- Unpaid / Plan Required Top Banner -->
       <div
         v-if="!authStore.hasActivePlan"
@@ -346,9 +377,7 @@ const handleLogout = async () => {
 
       <div class="flex-1 overflow-y-auto">
         <RouterView v-slot="{ Component, route: viewRoute }">
-          <Transition name="page" mode="out-in">
-            <component :is="Component" :key="viewRoute.meta.stableKey ? String(viewRoute.name) : viewRoute.path" />
-          </Transition>
+          <component :is="Component" :key="viewRoute.meta.stableKey ? String(viewRoute.name) : viewRoute.path" />
         </RouterView>
       </div>
       <ActiveCallPanel />

@@ -518,6 +518,51 @@ const availableFields = computed(() => {
   return source?.fields || []
 })
 
+const DASHBOARD_CACHE_PREFIX = 'nexwhat_dash_cache_'
+
+function getDashCacheKey() {
+  const orgId = localStorage.getItem('selected_organization_id') || authStore.organizationId || 'default'
+  return `${DASHBOARD_CACHE_PREFIX}${orgId}`
+}
+
+function hydrateDashboardCache(): boolean {
+  try {
+    const raw = sessionStorage.getItem(getDashCacheKey())
+    if (!raw) return false
+    const cached = JSON.parse(raw)
+    if (Array.isArray(cached.widgets) && cached.widgets.length > 0) {
+      widgets.value = cached.widgets
+      if (cached.widgetData && typeof cached.widgetData === 'object') {
+        widgetData.value = cached.widgetData
+      }
+      if (cached.connectedAccount !== undefined) {
+        connectedAccount.value = cached.connectedAccount
+        isCheckingAccount.value = false
+      }
+      return true
+    }
+  } catch {
+    // Ignore malformed cache
+  }
+  return false
+}
+
+function persistDashboardCache() {
+  try {
+    sessionStorage.setItem(
+      getDashCacheKey(),
+      JSON.stringify({
+        widgets: widgets.value,
+        widgetData: widgetData.value,
+        connectedAccount: connectedAccount.value,
+        ts: Date.now()
+      })
+    )
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 // Fetch data
 const fetchWidgets = async () => {
   try {
@@ -525,13 +570,11 @@ const fetchWidgets = async () => {
     widgets.value = (response.data as any).data?.widgets || []
   } catch (error) {
     console.error('Failed to load widgets:', error)
-    widgets.value = []
+    if (widgets.value.length === 0) widgets.value = []
   }
 }
 
 const fetchWidgetData = async () => {
-  if (widgets.value.length === 0) return
-
   isWidgetDataLoading.value = true
   try {
     const { from, to } = dateRange.value
@@ -539,13 +582,13 @@ const fetchWidgetData = async () => {
     widgetData.value = (response.data as any).data?.data || {}
   } catch (error) {
     console.error('Failed to load widget data:', error)
-    widgetData.value = {}
   } finally {
     isWidgetDataLoading.value = false
   }
 }
 
 const fetchDataSources = async () => {
+  if (dataSources.value.length > 0) return
   try {
     const response = await widgetsService.getDataSources()
     const data = (response.data as any).data || response.data
@@ -559,13 +602,16 @@ const fetchDataSources = async () => {
 }
 
 const fetchDashboardData = async () => {
-  isLoading.value = true
+  const hasCache = hydrateDashboardCache()
+  isLoading.value = !hasCache
   try {
+    // Fire all independent requests in parallel (no waterfall; dataSources lazy-loaded on modal open)
     await Promise.all([
       fetchWidgets(),
-      fetchDataSources()
+      fetchWidgetData(),
+      checkConnectedAccount()
     ])
-    await fetchWidgetData()
+    persistDashboardCache()
   } finally {
     isLoading.value = false
   }
@@ -578,6 +624,7 @@ const applyCustomRange = () => {
 
 // Widget CRUD
 const openAddWidgetDialog = () => {
+  fetchDataSources()
   isEditMode.value = false
   editingWidgetId.value = null
   widgetForm.value = {
@@ -601,6 +648,7 @@ const openAddWidgetDialog = () => {
 }
 
 const openEditWidgetDialog = (widget: DashboardWidget) => {
+  fetchDataSources()
   isEditMode.value = true
   editingWidgetId.value = widget.id
   widgetForm.value = {
@@ -740,7 +788,6 @@ watch(() => widgetForm.value.display_type, (newVal) => {
 
 onMounted(() => {
   fetchDashboardData()
-  checkConnectedAccount()
 })
 </script>
 
