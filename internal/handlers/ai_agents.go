@@ -655,8 +655,9 @@ func (a *App) RefineAIAgentPlaybook(r *fastglue.Request) error {
 	}
 
 	var req struct {
-		Instruction string `json:"instruction"`
-		Preview     bool   `json:"preview"`
+		Instruction string              `json:"instruction"`
+		Preview     bool                `json:"preview"`
+		History     []map[string]string `json:"history"`
 	}
 	if err := a.decodeRequest(r, &req); err != nil {
 		return nil
@@ -672,24 +673,43 @@ func (a *App) RefineAIAgentPlaybook(r *fastglue.Request) error {
 		currentPB.ActivationMode = "chatbot"
 	}
 	curJSON, _ := json.Marshal(currentPB)
+	histJSON, _ := json.Marshal(req.History)
+
+	// Pull per-business Vector RAG Knowledge Base context so the AI Builder knows the real business offerings
+	var kbContextParts []string
+	if ragMatches := a.retrieveOrgRAGContext(r.RequestCtx, orgID, instruction+" services products pricing about", 4); len(ragMatches) > 0 {
+		for _, m := range ragMatches {
+			kbContextParts = append(kbContextParts, fmt.Sprintf("[%s]: %s", m.DocumentTitle, m.Content))
+		}
+	}
+	kbContext := strings.Join(kbContextParts, "\n")
+	if kbContext == "" {
+		kbContext = "No business documents indexed yet."
+	}
 
 	action := "propose_change"
 	reply := ""
 	summary := "Proposed playbook update based on your request."
 	proposedPB := currentPB
 
-	systemPrompt := `You are NexWhat AI Builder Assistant helping a business owner configure or understand their WhatsApp AI Agent.
-Rules:
-1. If the user is ASKING A QUESTION (e.g. "how does it start?", "what triggers are set?", "what fields does it collect?", "explain the flow") -> set "action": "answer", answer clearly and concisely in "reply" based on the current playbook (note: activation_mode "chatbot" means it starts when handed over from a Chatbot Workflow menu/button; "direct" means it replies automatically to all incoming WhatsApp messages), and DO NOT modify the playbook.
-2. If the user is ASKING TO CHANGE, ADD, OR REMOVE something -> set "action": "propose_change", explain the exact changes you are proposing in "reply" and ask them to approve, put a short 1-sentence change summary in "summary", and return the complete updated AgentPlaybook in "playbook".
+	systemPrompt := `You are NexWhat AI Builder Co-Pilot helping a business owner design and refine their WhatsApp AI Agent.
+Think carefully about the user's true intent using the Business Knowledge Base, Current Playbook, and Conversation History before deciding what to do:
+
+1. If the user is ASKING A QUESTION, exploring ideas, or their intent is unclear/ambiguous -> set "action": "answer". Give a clear, helpful, business-aware answer (or ask 1 brief clarifying question) in "reply" WITHOUT modifying the playbook.
+   - Note on activation_mode: "chatbot" means the agent starts when a customer chooses it in a Chatbot Workflow menu (Transfer -> AI Agent); "direct" means it replies automatically to all incoming WhatsApp messages.
+2. If the user clearly wants to CHANGE, ADD, REMOVE, or ALIGN the agent with their business -> set "action": "propose_change".
+   - Explain clearly in "reply" WHAT you are proposing to change and WHY it fits their business (use bullet points if multiple changes), and ask them to click "Approve & Apply".
+   - Put a concise 1-sentence summary in "summary" and return the complete updated AgentPlaybook in "playbook" (using real offerings/facts from the Business Knowledge Base whenever relevant).
+
 Return STRICT JSON (no markdown):
 {
   "action": "answer" | "propose_change",
-  "reply": "Conversational response or explanation of proposed changes",
+  "reply": "Thoughtful conversational response or bulleted explanation of proposed changes",
   "summary": "Short 1-sentence summary (for propose_change)",
   "playbook": { ...complete AgentPlaybook object... }
 }`
-	userPrompt := fmt.Sprintf("Agent Name: %s\nStatus: %s\nCurrent Playbook:\n%s\n\nUser Message:\n%s", agent.Name, agent.Status, string(curJSON), instruction)
+	userPrompt := fmt.Sprintf("Agent Name: %s\nStatus: %s\n\nBusiness Knowledge Base:\n%s\n\nCurrent Playbook:\n%s\n\nRecent Builder Chat History:\n%s\n\nLatest User Message:\n%s",
+		agent.Name, agent.Status, kbContext, string(curJSON), string(histJSON), instruction)
 
 	if llmResp, llmErr := a.callAgentLLM(r.RequestCtx, orgID, systemPrompt, userPrompt, true); llmErr == nil {
 		var parsed struct {

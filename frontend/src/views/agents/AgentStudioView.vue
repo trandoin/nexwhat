@@ -144,7 +144,12 @@ async function applyChangeInstruction(text?: string) {
   if (!instr || !agent.value) return
   isRefining.value = true
   try {
-    const res = await agentsService.refine(agent.value.id, instr, true)
+    const history: Array<{ role: string; text: string }> = []
+    for (const item of aiActionLog.value.slice(-5)) {
+      history.push({ role: 'user', text: item.instruction })
+      history.push({ role: 'assistant', text: item.reply })
+    }
+    const res = await agentsService.refine(agent.value.id, instr, true, history)
     const data = res.data?.data || res.data
     const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     if (data.action === 'answer') {
@@ -860,12 +865,13 @@ onMounted(loadStudioData)
           <form class="flex items-center gap-2" @submit.prevent="applyChangeInstruction()">
             <Input
               v-model="changeInstruction"
-              placeholder="Tell NexWhat AI what to change (e.g. 'also collect pincode and product size')..."
+              placeholder="Ask NexWhat AI a question or describe what to change..."
               class="h-10 text-sm"
             />
             <Button type="submit" size="sm" :disabled="isRefining || !changeInstruction.trim()" class="h-10 px-5 rounded-xl bg-[#0A4740] hover:bg-[#0d5a51] text-white font-semibold text-xs gap-1.5 shrink-0">
               <Loader2 v-if="isRefining" class="h-3.5 w-3.5 animate-spin" />
-              {{ isRefining ? 'Updating...' : 'Apply' }}
+              <Send v-else class="h-3.5 w-3.5" />
+              {{ isRefining ? 'Thinking...' : 'Send' }}
             </Button>
           </form>
         </div>
