@@ -717,6 +717,56 @@ func (a *App) execChatTransfer(node *ChatNode, ctx *chatNodeCtx) (nodeOutcome, e
 		}
 	}
 
+	// Support autonomous handoff to an AI Agent when transfer_target == "ai_agent"
+	transferTarget := strings.ToLower(strings.TrimSpace(stringFromConfig(node.Config, "transfer_target")))
+	if transferTarget == "ai_agent" {
+		orgID := ctx.account.OrganizationID
+		var targetAgent models.AIAgent
+		agentFound := false
+		if agentIDStr := strings.TrimSpace(stringFromConfig(node.Config, "ai_agent_id")); agentIDStr != "" {
+			if parsedAgentID, err := uuid.Parse(agentIDStr); err == nil {
+				if err := a.DB.Where("id = ? AND organization_id = ?", parsedAgentID, orgID).First(&targetAgent).Error; err == nil {
+					agentFound = true
+				}
+			}
+		}
+		if !agentFound {
+			if err := a.DB.Where("organization_id = ? AND status = ?", orgID, "live").Order("updated_at desc").First(&targetAgent).Error; err == nil {
+				agentFound = true
+			}
+		}
+
+		if agentFound {
+			// Ensure any stale pending human transfer for this contact doesn't block AI replies
+			_ = a.DB.Model(&models.AgentTransfer{}).
+				Where("organization_id = ? AND contact_id = ? AND status IN ?", orgID, ctx.contact.ID, []string{"queued", "assigned"}).
+				Update("status", "resolved")
+
+			var state models.AgentConversationState
+			if err := a.DB.Where("organization_id = ? AND contact_id = ?", orgID, ctx.contact.ID).First(&state).Error; err == nil {
+				_ = a.DB.Model(&state).Updates(map[string]any{
+					"agent_id": targetAgent.ID,
+					"mode":     "ai_active",
+				})
+			} else {
+				_ = a.DB.Create(&models.AgentConversationState{
+					OrganizationID: orgID,
+					AgentID:        targetAgent.ID,
+					ContactID:      ctx.contact.ID,
+					Mode:           "ai_active",
+					FoundFields:    models.JSONB{},
+				}).Error
+			}
+			a.Log.Info("Workflow handed off conversation to AI Agent",
+				"node", node.ID, "agent", targetAgent.Name, "contact_id", ctx.contact.ID)
+		} else {
+			a.Log.Warn("Workflow transfer_target=ai_agent but no live AI Agent found", "node", node.ID, "org_id", orgID)
+		}
+
+		ctx.session.Status = models.SessionStatusCompleted
+		return nodeOutcome{yield: true}, nil
+	}
+
 	notes := ""
 	if rawNotes := stringFromConfig(node.Config, "notes"); rawNotes != "" {
 		notes = processTemplate(rawNotes, ctx.session.SessionData)
