@@ -45,6 +45,36 @@ const sortDirection = ref<'asc' | 'desc'>('asc')
 
 const canWriteTeams = computed(() => authStore.hasPermission('teams', 'write'))
 const canDeleteTeams = computed(() => authStore.hasPermission('teams', 'delete'))
+const isCreatingQuickTeam = ref(false)
+
+const QUICK_TEAMS = [
+  { name: 'Sales Team', description: 'Handles pricing enquiries, demos, and new business leads.', assignment_strategy: 'round_robin' as const },
+  { name: 'Support Team', description: 'Handles customer support tickets, troubleshooting, and help requests.', assignment_strategy: 'load_balanced' as const },
+  { name: 'Billing & Ops', description: 'Handles invoices, payments, renewals, and account operations.', assignment_strategy: 'round_robin' as const }
+]
+
+async function createQuickTeam(preset: typeof QUICK_TEAMS[number]) {
+  if (isCreatingQuickTeam.value) return
+  if (teams.value.some(t => t.name.toLowerCase() === preset.name.toLowerCase())) {
+    toast.info(`"${preset.name}" already exists`)
+    return
+  }
+  isCreatingQuickTeam.value = true
+  try {
+    await teamsStore.createTeam({
+      name: preset.name,
+      description: preset.description,
+      assignment_strategy: preset.assignment_strategy,
+      is_active: true
+    })
+    toast.success(`Created "${preset.name}" (${preset.assignment_strategy.replace('_', ' ')})`)
+    await fetchTeams()
+  } catch (e) {
+    toast.error(getErrorMessage(e, `Failed to create ${preset.name}`))
+  } finally {
+    isCreatingQuickTeam.value = false
+  }
+}
 const breadcrumbs = computed(() => [{ label: t('nav.settings'), href: '/settings' }, { label: t('nav.teams') }])
 
 const debouncedSearch = useDebounceFn(() => {
@@ -143,6 +173,22 @@ async function confirmDelete() {
                   <CardDescription>{{ $t('teams.yourTeamsDesc') }}</CardDescription>
                 </div>
                 <SearchInput v-model="searchQuery" :placeholder="$t('teams.searchTeams') + '...'" class="w-64" />
+              </div>
+              <div v-if="canWriteTeams" class="flex items-center gap-2 flex-wrap pt-3">
+                <span class="text-xs font-medium text-muted-foreground">1-click create:</span>
+                <Button
+                  v-for="qt in QUICK_TEAMS"
+                  :key="qt.name"
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  :disabled="isCreatingQuickTeam"
+                  class="h-8 px-3 rounded-xl text-xs font-semibold hover:bg-emerald-50 hover:border-emerald-300 hover:text-[#0A4740]"
+                  @click="createQuickTeam(qt)"
+                >
+                  <Plus class="h-3.5 w-3.5 mr-1" />
+                  {{ qt.name }}
+                </Button>
               </div>
             </CardHeader>
             <CardContent>

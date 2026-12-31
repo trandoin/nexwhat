@@ -181,11 +181,7 @@ func (a *App) Register(r *fastglue.Request) error {
 		}
 
 		// Create default chatbot settings
-		chatbotSettings := models.ChatbotSettings{
-			OrganizationID:     org.ID,
-			IsEnabled:          false,
-			SessionTimeoutMins: 30,
-		}
+		chatbotSettings := models.DefaultChatbotSettings(org.ID)
 		if err := tx.Create(&chatbotSettings).Error; err != nil {
 			tx.Rollback()
 			a.Log.Error("Failed to create chatbot settings", "error", err, "org_id", org.ID)

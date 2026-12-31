@@ -117,6 +117,45 @@ func (ChatbotSettings) TableName() string {
 	return "chatbot_settings"
 }
 
+// DefaultChatbotSettings returns smart pre-configured defaults for every new organization/account.
+func DefaultChatbotSettings(orgID uuid.UUID) ChatbotSettings {
+	defaultHours := JSONBArray{
+		map[string]any{"day": "monday", "enabled": true, "start_time": "09:30", "end_time": "19:00"},
+		map[string]any{"day": "tuesday", "enabled": true, "start_time": "09:30", "end_time": "19:00"},
+		map[string]any{"day": "wednesday", "enabled": true, "start_time": "09:30", "end_time": "19:00"},
+		map[string]any{"day": "thursday", "enabled": true, "start_time": "09:30", "end_time": "19:00"},
+		map[string]any{"day": "friday", "enabled": true, "start_time": "09:30", "end_time": "19:00"},
+		map[string]any{"day": "saturday", "enabled": true, "start_time": "10:00", "end_time": "16:00"},
+		map[string]any{"day": "sunday", "enabled": false, "start_time": "10:00", "end_time": "16:00"},
+	}
+	return ChatbotSettings{
+		OrganizationID:     orgID,
+		IsEnabled:          true,
+		DefaultResponse:    "Hi! Welcome 👋 How can we help you today?",
+		FallbackMessage:    "Thanks for reaching out! Our team will get back to you shortly, or reply *human* to connect with a team member.",
+		SessionTimeoutMins: 30,
+		BusinessHours: BusinessHoursConfig{
+			Enabled:               false,
+			Hours:                 defaultHours,
+			OutOfHoursMessage:     "Thanks for your message! Our team is currently offline. Working hours: Mon–Sat, 9:30 AM – 7:00 PM. Leave your details and we'll follow up first thing!",
+			AllowAutomatedOutside: true,
+		},
+		AgentAssignment: AgentAssignmentConfig{
+			AllowQueuePickup:  true,
+			AssignToSameAgent: true,
+		},
+		SLA: SLAConfig{
+			Enabled:           false,
+			ResponseMinutes:   15,
+			ResolutionMinutes: 60,
+			EscalationMinutes: 30,
+			AutoCloseHours:    24,
+			WarningMessage:    "Thanks for your patience — a team member is reviewing your message and will reply shortly.",
+			AutoCloseMessage:  "This chat has been closed due to inactivity. Send us a message anytime to start again!",
+		},
+	}
+}
+
 // KeywordRule defines automatic response rules based on keywords
 type KeywordRule struct {
 	BaseModel

@@ -63,6 +63,62 @@ const form = ref({
   permissions: [] as string[],
 })
 
+interface RolePreset {
+  name: string
+  description: string
+  resources: string[]
+  readOnly?: boolean
+}
+
+const ROLE_PRESETS: RolePreset[] = [
+  {
+    name: 'Sales Agent',
+    description: 'Handles incoming WhatsApp leads, conversations, contacts, tags, and canned responses.',
+    resources: ['chat', 'contacts', 'tags', 'canned_responses', 'transfers', 'templates']
+  },
+  {
+    name: 'Support Agent',
+    description: 'Handles customer support chats, transfers, calls, and canned responses.',
+    resources: ['chat', 'contacts', 'tags', 'canned_responses', 'transfers', 'call_logs', 'call_transfers']
+  },
+  {
+    name: 'Marketing Manager',
+    description: 'Creates and launches WhatsApp campaigns, templates, forms, and views analytics.',
+    resources: ['analytics', 'campaigns', 'templates', 'flows.whatsapp', 'contacts', 'tags']
+  },
+  {
+    name: 'Team Lead',
+    description: 'Manages conversations, transfers, chatbot workflows, campaigns, teams, and agent analytics.',
+    resources: ['analytics', 'analytics.agents', 'chat', 'contacts', 'tags', 'canned_responses', 'transfers', 'campaigns', 'templates', 'flows.chatbot', 'flows.whatsapp', 'chatbot.keywords', 'settings.chatbot', 'teams']
+  },
+  {
+    name: 'Read-Only Viewer',
+    description: 'View-only access to dashboard analytics, conversations, campaigns, and contacts.',
+    resources: ['analytics', 'analytics.agents', 'chat', 'contacts', 'campaigns', 'templates'],
+    readOnly: true
+  }
+]
+
+function applyRolePreset(preset: RolePreset) {
+  form.value.name = preset.name
+  form.value.description = preset.description
+  const allPerms = rolesStore.permissions || []
+  const matched = allPerms
+    .filter((p: any) => {
+      const id = String(p.id || p.name || p)
+      const resource = String(p.resource || id.split(':')[0] || '').toLowerCase()
+      const action = String(p.action || id.split(':')[1] || '').toLowerCase()
+      const matchesRes = preset.resources.some(r => resource === r || id.toLowerCase().startsWith(r + ':'))
+      if (!matchesRes) return false
+      if (preset.readOnly) return action === 'read' || action === 'view'
+      return action !== 'delete'
+    })
+    .map((p: any) => String(p.id || p.name || p))
+  form.value.permissions = Array.from(new Set(matched))
+  hasChanges.value = true
+  toast.success(`Applied "${preset.name}" preset (${form.value.permissions.length} permissions)`)
+}
+
 const breadcrumbs = computed(() => [
   { label: t('nav.settings'), href: '/settings' },
   { label: t('nav.roles'), href: '/settings/roles' },
@@ -185,6 +241,28 @@ onMounted(async () => {
           </Button>
         </div>
       </template>
+
+      <!-- 1-Click Predefined Role Presets (when creating or editing custom role) -->
+      <Card v-if="canEditForm && !isSystem">
+        <CardHeader class="pb-2">
+          <CardTitle class="text-sm font-medium">Quick Start — 1-Click Role Presets</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div class="flex flex-wrap gap-2">
+            <Button
+              v-for="preset in ROLE_PRESETS"
+              :key="preset.name"
+              type="button"
+              variant="outline"
+              size="sm"
+              class="h-9 px-3.5 rounded-xl text-xs font-semibold hover:bg-emerald-50 hover:border-emerald-300 hover:text-[#0A4740]"
+              @click="applyRolePreset(preset)"
+            >
+              {{ preset.name }}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
 
       <!-- Role Details Card -->
       <Card>

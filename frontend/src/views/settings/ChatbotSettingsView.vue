@@ -377,7 +377,7 @@ function removeEscalationUser(userId: string) {
     <ScrollArea class="flex-1">
       <div class="p-6 space-y-4 max-w-4xl mx-auto">
         <Tabs default-value="messages" class="w-full">
-          <TabsList class="grid w-full grid-cols-5 mb-6">
+          <TabsList class="grid w-full grid-cols-4 mb-6">
             <TabsTrigger value="messages">
               <MessageSquare class="h-4 w-4 mr-2" />
               {{ $t('chatbotSettings.messages') }}
@@ -393,10 +393,6 @@ function removeEscalationUser(userId: string) {
             <TabsTrigger value="sla">
               <AlertTriangle class="h-4 w-4 mr-2" />
               {{ $t('chatbotSettings.sla') }}
-            </TabsTrigger>
-            <TabsTrigger value="ai">
-              <Brain class="h-4 w-4 mr-2" />
-              {{ $t('chatbotSettings.ai') }}
             </TabsTrigger>
           </TabsList>
 
