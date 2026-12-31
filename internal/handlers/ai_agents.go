@@ -711,14 +711,7 @@ Return STRICT JSON (no markdown):
 	userPrompt := fmt.Sprintf("Agent Name: %s\nStatus: %s\n\nBusiness Knowledge Base:\n%s\n\nCurrent Playbook:\n%s\n\nRecent Builder Chat History:\n%s\n\nLatest User Message:\n%s",
 		agent.Name, agent.Status, kbContext, string(curJSON), string(histJSON), instruction)
 
-	var llmResp string
-	var llmErr error
-	if strings.TrimSpace(req.ImageBase64) != "" {
-		llmResp, llmErr = a.callVertexAIWithImage(r.RequestCtx, systemPrompt, userPrompt, req.ImageBase64, req.ImageMime, true)
-	} else {
-		llmResp, llmErr = a.callAgentLLM(r.RequestCtx, orgID, systemPrompt, userPrompt, true)
-	}
-	if llmErr == nil {
+	if llmResp, llmErr := a.callAgentLLM(r.RequestCtx, orgID, systemPrompt, userPrompt, true); llmErr == nil {
 		var parsed struct {
 			Action   string        `json:"action"`
 			Reply    string        `json:"reply"`
