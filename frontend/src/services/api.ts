@@ -1331,11 +1331,12 @@ export const knowledgeRagService = {
     formData.append('file', file)
     if (title) formData.append('title', title)
     return api.post<KnowledgeDocumentItem>('/knowledge/upload', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' }
+      headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 90000
     })
   },
   addSource: (data: { title?: string; source_type: 'url' | 'text'; source_url?: string; content?: string; max_pages?: number }) =>
-    api.post<KnowledgeDocumentItem>('/knowledge/text', data),
+    api.post<KnowledgeDocumentItem>('/knowledge/text', data, { timeout: 90000 }),
   delete: (id: string) => api.delete(`/knowledge/documents/${id}`),
   search: (query: string, top_k = 5) =>
     api.post<{ query: string; matches: RAGSearchMatch[] }>('/knowledge/search', { query, top_k })

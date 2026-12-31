@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -64,18 +65,38 @@ func pagePriorityScore(u string) int {
 	return 1
 }
 
-// fetchPageAsMarkdown uses Jina Reader (r.jina.ai) for JS-rendered clean Markdown with direct HTTP fallback.
+// fetchPageAsMarkdown fetches a page directly first (fast for Next.js/WordPress/SSR),
+// and falls back to Jina Reader (r.jina.ai) if the page is a pure JS SPA with little static text.
 func (a *App) fetchPageAsMarkdown(ctx context.Context, pageURL string) string {
-	// 1. Try Jina Reader (handles React/Next.js/Vue/Shopify SPAs and returns clean LLM-ready Markdown)
-	jinaURL := "https://r.jina.ai/" + pageURL
-	reqCtx, cancel := context.WithTimeout(ctx, 18*time.Second)
+	reqCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
+	// 1. Fast direct SSRF-safe HTTP fetch with standard browser User-Agent
+	var directText string
+	if dReq, err := http.NewRequestWithContext(reqCtx, http.MethodGet, pageURL, nil); err == nil {
+		dReq.Header.Set("User-Agent", "Mozilla/5.0 (compatible; NexWhatBot/1.0; +https://nexwhat.nexteir.in)")
+		dReq.Header.Set("Accept", "text/html,application/xhtml+xml,text/plain")
+		if resp, err := a.HTTPClient.Do(dReq); err == nil {
+			if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+				bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 1024*1024))
+				cleaned := scriptStyleRe.ReplaceAllString(string(bodyBytes), " ")
+				cleaned = htmlTagRe.ReplaceAllString(cleaned, " ")
+				directText = strings.TrimSpace(multiSpaceRe.ReplaceAllString(cleaned, " "))
+			}
+			resp.Body.Close()
+		}
+	}
+	if len(directText) >= 250 {
+		return directText
+	}
+
+	// 2. Fallback: Jina Reader (r.jina.ai) for client-side rendered React/Vue SPAs
+	jinaURL := "https://r.jina.ai/" + pageURL
 	if jReq, err := http.NewRequestWithContext(reqCtx, http.MethodGet, jinaURL, nil); err == nil {
 		jReq.Header.Set("Accept", "text/markdown")
 		jReq.Header.Set("X-Return-Format", "markdown")
-		jReq.Header.Set("User-Agent", "NexWhat-KnowledgeBot/1.0")
-		client := &http.Client{Timeout: 18 * time.Second}
+		jReq.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+		client := &http.Client{Timeout: 10 * time.Second}
 		if resp, err := client.Do(jReq); err == nil {
 			defer resp.Body.Close()
 			if resp.StatusCode >= 200 && resp.StatusCode < 300 {
@@ -88,21 +109,7 @@ func (a *App) fetchPageAsMarkdown(ctx context.Context, pageURL string) string {
 		}
 	}
 
-	// 2. Fallback: Direct SSRF-safe HTTP fetch + HTML text extraction
-	dReq, err := http.NewRequestWithContext(reqCtx, http.MethodGet, pageURL, nil)
-	if err != nil {
-		return ""
-	}
-	dReq.Header.Set("User-Agent", "NexWhat-KnowledgeBot/1.0")
-	resp, err := a.HTTPClient.Do(dReq)
-	if err != nil {
-		return ""
-	}
-	defer resp.Body.Close()
-	bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 1024*1024))
-	cleaned := scriptStyleRe.ReplaceAllString(string(bodyBytes), " ")
-	cleaned = htmlTagRe.ReplaceAllString(cleaned, " ")
-	return strings.TrimSpace(multiSpaceRe.ReplaceAllString(cleaned, " "))
+	return directText
 }
 
 // discoverSitePages finds up to maxPages same-domain URLs via sitemap.xml and homepage links.
@@ -297,9 +304,9 @@ func (a *App) indexDocumentChunks(ctx context.Context, doc *models.KnowledgeDocu
 	if len(chunks) == 0 {
 		return fmt.Errorf("no readable text could be extracted from this source")
 	}
-	// Cap at 120 chunks per document to keep embedding fast & bounded
-	if len(chunks) > 120 {
-		chunks = chunks[:120]
+	// Cap at 60 chunks per document so indexing finishes in < 5 seconds
+	if len(chunks) > 60 {
+		chunks = chunks[:60]
 	}
 
 	preview := extractedText
@@ -307,22 +314,36 @@ func (a *App) indexDocumentChunks(ctx context.Context, doc *models.KnowledgeDocu
 		preview = preview[:277] + "..."
 	}
 
-	records := make([]models.KnowledgeChunk, 0, len(chunks))
+	// Embed chunks concurrently (6 workers) so Vertex AI embedding completes in ~1-2s
+	records := make([]models.KnowledgeChunk, len(chunks))
+	sem := make(chan struct{}, 6)
+	var wg sync.WaitGroup
 	for i, text := range chunks {
-		var vec []float64
-		if emb, err := a.embedTextVertexAI(ctx, text); err == nil {
-			vec = emb
-		}
-		records = append(records, models.KnowledgeChunk{
-			OrganizationID: doc.OrganizationID,
-			DocumentID:     doc.ID,
-			DocumentTitle:  doc.Title,
-			ChunkIndex:     i,
-			Content:        text,
-			Embedding:      models.Float64Array(vec),
-			TokenCount:     len(strings.Fields(text)),
-		})
+		wg.Add(1)
+		go func(idx int, body string) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+
+			var vec []float64
+			embCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+			if emb, err := a.embedTextVertexAI(embCtx, body); err == nil {
+				vec = emb
+			}
+			cancel()
+
+			records[idx] = models.KnowledgeChunk{
+				OrganizationID: doc.OrganizationID,
+				DocumentID:     doc.ID,
+				DocumentTitle:  doc.Title,
+				ChunkIndex:     idx,
+				Content:        body,
+				Embedding:      models.Float64Array(vec),
+				TokenCount:     len(strings.Fields(body)),
+			}
+		}(i, text)
 	}
+	wg.Wait()
 
 	if err := a.DB.Create(&records).Error; err != nil {
 		return err
@@ -538,18 +559,34 @@ func (a *App) AddKnowledgeSource(r *fastglue.Request) error {
 		}
 		maxPages := req.MaxPages
 		if maxPages <= 0 {
-			maxPages = 10
+			maxPages = 6
 		}
-		if maxPages > 15 {
-			maxPages = 15
+		if maxPages > 10 {
+			maxPages = 10
 		}
 
 		pages := a.discoverSitePages(ctx, rawURL, maxPages)
+		pageTexts := make([]string, len(pages))
+		var crawlWG sync.WaitGroup
+		crawlSem := make(chan struct{}, 4)
+		for i, pURL := range pages {
+			crawlWG.Add(1)
+			go func(idx int, target string) {
+				defer crawlWG.Done()
+				crawlSem <- struct{}{}
+				defer func() { <-crawlSem }()
+				md := a.fetchPageAsMarkdown(ctx, target)
+				if len(md) >= 50 {
+					pageTexts[idx] = fmt.Sprintf("## Source Page: %s\n%s", target, md)
+				}
+			}(i, pURL)
+		}
+		crawlWG.Wait()
+
 		var sections []string
-		for _, pURL := range pages {
-			md := a.fetchPageAsMarkdown(ctx, pURL)
-			if len(md) >= 50 {
-				sections = append(sections, fmt.Sprintf("## Source Page: %s\n%s", pURL, md))
+		for _, s := range pageTexts {
+			if s != "" {
+				sections = append(sections, s)
 			}
 		}
 		extractedText = strings.Join(sections, "\n\n---\n\n")
