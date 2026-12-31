@@ -384,10 +384,14 @@ const router = createRouter({
           meta: { permission: 'accounts' }
         },
         {
+          path: 'settings/inbox-crm',
+          name: 'inbox-crm',
+          component: () => import('@/views/settings/InboxCRMView.vue'),
+          meta: { permission: 'contacts' }
+        },
+        {
           path: 'settings/canned-responses',
-          name: 'canned-responses',
-          component: () => import('@/views/settings/CannedResponsesView.vue'),
-          meta: { permission: 'canned_responses' }
+          redirect: '/settings/inbox-crm?tab=canned-responses'
         },
         {
           path: 'settings/canned-responses/:id',
@@ -400,9 +404,7 @@ const router = createRouter({
         },
         {
           path: 'settings/contacts',
-          name: 'contacts',
-          component: () => import('@/views/settings/ContactsView.vue'),
-          meta: { permission: 'contacts' }
+          redirect: '/settings/inbox-crm?tab=contacts'
         },
         {
           path: 'settings/contacts/:id',
@@ -412,9 +414,7 @@ const router = createRouter({
         },
         {
           path: 'settings/tags',
-          name: 'tags',
-          component: () => import('@/views/settings/TagsView.vue'),
-          meta: { permission: 'tags' }
+          redirect: '/settings/inbox-crm?tab=tags'
         },
         {
           path: 'settings/team-access',

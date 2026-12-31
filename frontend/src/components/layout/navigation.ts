@@ -177,9 +177,15 @@ export const navigationSections: NavSection[] = [
           { name: 'nav.general', path: '/settings', icon: Settings, permission: 'settings.general', planFeature: 'core' },
           { name: 'nav.billing', path: '/settings/billing', icon: CreditCard, permission: 'settings.general' },
           { name: 'nav.accounts', path: '/settings/accounts', icon: Users, permission: 'accounts', planFeature: 'core' },
-          { name: 'nav.contacts', path: '/settings/contacts', icon: Contact, permission: 'contacts', planFeature: 'core' },
-          { name: 'nav.cannedResponses', path: '/settings/canned-responses', icon: MessageSquareText, permission: 'canned_responses', planFeature: 'core' },
-          { name: 'nav.tags', path: '/settings/tags', icon: Tags, permission: 'tags', planFeature: 'core' },
+          {
+            name: 'nav.inboxCrm',
+            path: '/settings/inbox-crm',
+            icon: Contact,
+            permission: 'contacts',
+            childPermissions: ['contacts', 'tags', 'canned_responses'],
+            matchPaths: ['/settings/contacts', '/settings/tags', '/settings/canned-responses'],
+            planFeature: 'core'
+          },
           {
             name: 'nav.teamAccess',
             path: '/settings/team-access',
