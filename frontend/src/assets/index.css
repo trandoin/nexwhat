@@ -159,6 +159,107 @@
     border-color: #e2e8f0 !important;
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05) !important;
   }
+
+  /* ─── Global Light Mode Safety Net for ALL App Pages & Dialogs (#main-content, [role="dialog"]) ─── */
+  /* Ensures zero invisible white-on-white headings, dark boxes, or washed-out hover states on any page */
+  .light #main-content .bg-\[\#080c14\],
+  .light #main-content .bg-\[\#080a0f\],
+  .light #main-content .bg-\[\#0a0e17\] {
+    background-color: #f5f8fa;
+  }
+
+  .light #main-content .bg-\[\#0d121d\],
+  .light #main-content .bg-\[\#0e121b\],
+  .light #main-content .bg-\[\#111622\],
+  .light #main-content .bg-\[\#0f1420\],
+  .light [role="dialog"] .bg-\[\#0d121d\],
+  .light [role="dialog"] .bg-\[\#0e121b\] {
+    background-color: #ffffff;
+  }
+
+  .light #main-content .bg-black\/30,
+  .light #main-content .bg-black\/40,
+  .light #main-content .bg-black\/50,
+  .light #main-content .bg-white\/\[0\.02\],
+  .light #main-content .bg-white\/\[0\.03\],
+  .light #main-content .bg-white\/\[0\.04\],
+  .light #main-content .bg-white\/\[0\.05\],
+  .light [role="dialog"] .bg-black\/40,
+  .light [role="dialog"] .bg-white\/\[0\.02\],
+  .light [role="dialog"] .bg-white\/\[0\.03\],
+  .light [role="dialog"] .bg-white\/\[0\.04\] {
+    background-color: #ffffff;
+  }
+
+  .light #main-content .border-white\/\[0\.06\],
+  .light #main-content .border-white\/\[0\.08\],
+  .light #main-content .border-white\/10,
+  .light #main-content .border-white\/\[0\.1\],
+  .light #main-content .border-white\/\[0\.12\],
+  .light [role="dialog"] .border-white\/\[0\.08\],
+  .light [role="dialog"] .border-white\/10 {
+    border-color: #e2e8f0;
+  }
+
+  /* Prevent invisible white text on light surfaces (while preserving white text on dark/colored buttons & badges) */
+  .light #main-content .text-white:not([class*="bg-[#0A4740]"]):not([class*="bg-emerald-5"]):not([class*="bg-emerald-6"]):not([class*="bg-emerald-7"]):not([class*="bg-green-5"]):not([class*="bg-green-6"]):not([class*="bg-primary"]):not([class*="bg-gradient-"]):not([class*="bg-rose-5"]):not([class*="bg-rose-6"]):not([class*="bg-red-5"]):not([class*="bg-red-6"]):not([class*="bg-blue-5"]):not([class*="bg-blue-6"]):not([class*="bg-purple-5"]):not([class*="bg-purple-6"]):not([class*="bg-amber-5"]):not([class*="bg-amber-6"]):not([class*="bg-indigo-"]):not([class*="bg-teal-5"]):not([class*="bg-teal-6"]):not([class*="bg-slate-9"]):not([class*="bg-gray-9"]):not([class*="bg-black"]),
+  .light [role="dialog"] .text-white:not([class*="bg-[#0A4740]"]):not([class*="bg-emerald-5"]):not([class*="bg-emerald-6"]):not([class*="bg-emerald-7"]):not([class*="bg-green-5"]):not([class*="bg-green-6"]):not([class*="bg-primary"]):not([class*="bg-gradient-"]):not([class*="bg-rose-5"]):not([class*="bg-rose-6"]):not([class*="bg-red-5"]):not([class*="bg-red-6"]):not([class*="bg-blue-5"]):not([class*="bg-blue-6"]):not([class*="bg-purple-5"]):not([class*="bg-purple-6"]):not([class*="bg-amber-5"]):not([class*="bg-amber-6"]):not([class*="bg-indigo-"]):not([class*="bg-teal-5"]):not([class*="bg-teal-6"]):not([class*="bg-slate-9"]):not([class*="bg-gray-9"]):not([class*="bg-black"]) {
+    color: #0f172a;
+  }
+
+  /* Prevent text disappearing to white on hover in Light Mode */
+  .light #main-content .hover\:text-white:hover:not([class*="bg-[#0A4740]"]):not([class*="bg-emerald-5"]):not([class*="bg-emerald-6"]):not([class*="bg-primary"]):not([class*="bg-rose-5"]):not([class*="bg-red-5"]),
+  .light [role="dialog"] .hover\:text-white:hover:not([class*="bg-[#0A4740]"]):not([class*="bg-emerald-5"]):not([class*="bg-emerald-6"]):not([class*="bg-primary"]) {
+    color: #0A4740;
+  }
+
+  .light #main-content .hover\:bg-white\/\[0\.04\]:hover,
+  .light #main-content .hover\:bg-white\/\[0\.06\]:hover,
+  .light #main-content .hover\:bg-white\/\[0\.08\]:hover {
+    background-color: #f1f5f9;
+  }
+
+  /* Crisp secondary & muted text contrast in Light Mode */
+  .light #main-content .text-slate-200,
+  .light #main-content .text-slate-300,
+  .light #main-content .text-white\/80,
+  .light #main-content .text-white\/70,
+  .light #main-content .text-white\/60 {
+    color: #334155;
+  }
+
+  .light #main-content .text-white\/50,
+  .light #main-content .text-white\/40 {
+    color: #64748b;
+  }
+
+  /* Rich forest-emerald contrast instead of washed-out pastel green in Light Mode */
+  .light #main-content .text-emerald-300:not([class*="bg-[#0A4740]"]),
+  .light #main-content .text-emerald-400:not([class*="bg-[#0A4740]"]) {
+    color: #047857;
+  }
+
+  /* Keep icons/text inside dark or colored containers crisp white */
+  .light #main-content [class*="bg-[#0A4740]"] .text-white,
+  .light #main-content [class*="bg-gradient-"] .text-white,
+  .light #main-content [class*="bg-emerald-5"] .text-white,
+  .light #main-content [class*="bg-emerald-6"] .text-white,
+  .light #main-content [class*="bg-blue-5"] .text-white,
+  .light #main-content [class*="bg-purple-5"] .text-white,
+  .light #main-content [class*="bg-rose-5"] .text-white,
+  .light #main-content [class*="bg-red-5"] .text-white,
+  .light #main-content [class*="bg-primary"] .text-white,
+  .light [role="dialog"] [class*="bg-gradient-"] .text-white,
+  .light [role="dialog"] [class*="bg-[#0A4740]"] .text-white {
+    color: #ffffff;
+  }
+
+  .light #main-content input::placeholder,
+  .light #main-content textarea::placeholder,
+  .light [role="dialog"] input::placeholder,
+  .light [role="dialog"] textarea::placeholder {
+    color: #94a3b8;
+  }
   h1, h2, h3, h4, h5, h6 {
     @apply font-medium;
     margin-top: 0;
