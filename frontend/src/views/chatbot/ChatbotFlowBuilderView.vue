@@ -482,14 +482,15 @@ async function generateFlowWithAI(customPrompt?: string) {
   aiCopilotMessages.value.push({ role: 'user', text: prompt, time: now })
   isGeneratingFlow.value = true
   try {
-    const res = await chatbotService.generateFlow(prompt)
+    const currentGraph = nodes.value.length > 1 ? toGraphPayload() : undefined
+    const res = await chatbotService.generateFlow(prompt, currentGraph)
     const data = res.data?.data || res.data
     if (data?.graph?.nodes?.length) {
       loadGraph(data.graph as ChatFlowGraph)
-      if (data.name && (!name.value || name.value === 'New Flow')) {
+      if (data.name && (!name.value || name.value === 'New Flow' || name.value === 'Sample')) {
         name.value = data.name
       }
-      if (data.description && !description.value) {
+      if (data.description && (!description.value || description.value === 'Sample')) {
         description.value = data.description
       }
       if (Array.isArray(data.trigger_keywords) && data.trigger_keywords.length && !triggerKeywords.value) {
@@ -499,7 +500,7 @@ async function generateFlowWithAI(customPrompt?: string) {
       const count = data.graph.nodes.length
       aiCopilotMessages.value.push({
         role: 'assistant',
-        text: `Done! I've built "${data.name || name.value || 'your workflow'}" with ${count} nodes on the canvas. Click any node to tweak it or click Save Flow when ready.`,
+        text: data.reply || `Done! I've built "${data.name || name.value || 'your workflow'}" with ${count} nodes on the canvas. Click any node to tweak it or click Save Flow when ready.`,
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         nodeCount: count
       })

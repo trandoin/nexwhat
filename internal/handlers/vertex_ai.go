@@ -214,7 +214,7 @@ func (a *App) callVertexAI(ctx context.Context, model, systemPrompt, userPrompt 
 
 	genCfg := map[string]any{
 		"temperature":     0.3,
-		"maxOutputTokens": 2048,
+		"maxOutputTokens": 8192,
 	}
 	if expectJSON {
 		genCfg["responseMimeType"] = "application/json"

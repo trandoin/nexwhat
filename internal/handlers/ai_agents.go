@@ -1108,30 +1108,20 @@ func buildChatGraphFromPlaybook(name string, pb AgentPlaybook) ChatGraph {
 		y += 150
 	}
 
-	// AI Response node
+	// Handover to AI Agent node (uses real visual Transfer node configured for AI Agent)
 	nodes = append(nodes, ChatNode{
-		ID:       "ai_reply_1",
-		Type:     ChatNodeAIResponse,
-		Label:    "AI Agent Answer",
+		ID:       "ai_handoff_1",
+		Type:     ChatNodeTransfer,
+		Label:    "AI Agent Handoff",
 		Position: flowgraph.Position{X: 300, Y: y},
 		Config: map[string]any{
-			"prompt": pb.Goal,
+			"transfer_target": "ai_agent",
+			"body":            "Connecting you with our AI Assistant...",
+			"notes":           pb.Goal,
 		},
 	})
-	edges = append(edges, ChatEdge{From: prevID, To: "ai_reply_1", Condition: "default"})
+	edges = append(edges, ChatEdge{From: prevID, To: "ai_handoff_1", Condition: "default"})
 	y += 160
-
-	// Handover transfer node
-	nodes = append(nodes, ChatNode{
-		ID:       "transfer_1",
-		Type:     ChatNodeTransfer,
-		Label:    "Handover to Human",
-		Position: flowgraph.Position{X: 560, Y: y},
-		Config: map[string]any{
-			"message": "Connecting you with a human team member now.",
-		},
-	})
-	edges = append(edges, ChatEdge{From: "ai_reply_1", To: "transfer_1", Condition: "handover"})
 
 	// End node
 	nodes = append(nodes, ChatNode{
@@ -1141,7 +1131,7 @@ func buildChatGraphFromPlaybook(name string, pb AgentPlaybook) ChatGraph {
 		Position: flowgraph.Position{X: 300, Y: y},
 		Config:   map[string]any{"message": "Thank you for chatting with us!"},
 	})
-	edges = append(edges, ChatEdge{From: "ai_reply_1", To: "end_1", Condition: "default"})
+	edges = append(edges, ChatEdge{From: "ai_handoff_1", To: "end_1", Condition: "default"})
 
 	g := ChatGraph{
 		Version:   2,
@@ -1213,55 +1203,71 @@ func (a *App) GenerateChatbotFlowFromPrompt(r *fastglue.Request) error {
 	}
 
 	systemPrompt := fmt.Sprintf(`You are NexWhat AI Workflow Architect for the WhatsApp Chatbot Builder.
-ALWAYS tailor the workflow name, welcome greeting, button options, messages, and lead capture questions to THIS SPECIFIC BUSINESS using its Business Context & Knowledge Base below (never invent unrelated generic e-commerce/order-tracking flows unless the business is an online store).
+ALWAYS tailor the workflow name, welcome menu, button options, messages, and lead capture questions to THIS SPECIFIC BUSINESS using its Business Context & Knowledge Base below.
+If the user asks for options, menus, or dropdowns, ALWAYS use a "buttons" node (supports up to 10 reply options — WhatsApp renders 1-3 as quick-reply buttons and 4-10 as a dropdown list!).
 
 === BUSINESS CONTEXT & KNOWLEDGE BASE ===
 %s
 =========================================
 
-Formatting rules for every WhatsApp message node:
-- Use clean WhatsApp formatting: *bold* (single asterisks), bullet points (•), and line breaks (\n\n).
-- For transfer nodes: set "transfer_target": "ai_agent" and "ai_agent_id": "<agent id>" when routing to an AI Agent, or "transfer_target": "human" for human support.
+STRICT Node & Edge Rules (CRITICAL):
+- ONLY use these valid node types: "start", "buttons", "message", "prompt", "condition", "timing", "transfer", "api_call", "whatsapp_flow", "goto_flow", "end". NEVER use "ai_response".
+- "buttons" node config MUST use: {"body": "Welcome to *Business*! Please choose an option:", "buttons": [{"id": "btn_1", "title": "Short Label (<=20 chars)", "type": "reply"}, ...]}
+- Every edge leaving a "buttons" node MUST set "condition": "button:<btn_id>" (e.g. "button:btn_1").
+- "message" node config uses: {"message": "Formatted WhatsApp message with *bold* and • bullets"}
+- "prompt" node config uses: {"body": "Question to ask?", "input_type": "text|phone|email|number", "store_as": "field_key"}
+- "transfer" node config uses: {"transfer_target": "ai_agent", "ai_agent_id": "<agent id from context>", "body": "Connecting you with our AI Assistant..."} OR {"transfer_target": "human", "team_id": "_general", "body": "Connecting you with our team..."}
+- Space nodes cleanly: Start at (300, 40), vertical step ~170px, horizontal branches spread by ~280px (e.g. x=60, 340, 620).
 
-Generate a valid v2 Flow Graph JSON matching this exact schema (STRICT JSON, no markdown):
+Return STRICT JSON (no markdown):
 {
   "name": "Business-Specific Workflow Name",
   "description": "Short description",
+  "reply": "Clear 2-3 sentence explanation of the exact menu/options & nodes you built for this business",
   "graph": {
     "version": 2,
     "entry_node": "start_1",
-    "nodes": [
-      {"id": "start_1", "type": "start", "label": "Start", "position": {"x": 300, "y": 40}, "config": {}},
-      {"id": "node_2", "type": "message|buttons|prompt|condition|ai_response|transfer|webhook|end", "label": "Label", "position": {"x": 300, "y": 190}, "config": {"message": "...", "store_as": "...", "buttons": [{"id": "btn_1", "title": "Option 1"}]}}
-    ],
-    "edges": [
-      {"from": "start_1", "to": "node_2", "condition": "default"}
-    ]
+    "nodes": [...],
+    "edges": [...]
   }
-}
-Space nodes vertically by ~160px and horizontally by ~260px for branches so the visual canvas looks clean and readable.`, businessContext)
+}`, businessContext)
 
 	userPrompt := "Build this WhatsApp workflow:\n" + prompt
 	if req.CurrentGraph != nil {
 		curBytes, _ := json.Marshal(req.CurrentGraph)
-		userPrompt = fmt.Sprintf("Modify this existing workflow:\n%s\n\nRequested changes:\n%s", string(curBytes), prompt)
+		userPrompt = fmt.Sprintf("Current workflow on canvas:\n%s\n\nUser request:\n%s", string(curBytes), prompt)
 	}
 
 	if llmResp, llmErr := a.callAgentLLM(r.RequestCtx, orgID, systemPrompt, userPrompt, true); llmErr == nil {
 		var parsed struct {
 			Name        string    `json:"name"`
 			Description string    `json:"description"`
+			Reply       string    `json:"reply"`
 			Graph       ChatGraph `json:"graph"`
 		}
-		if json.Unmarshal([]byte(extractJSONBlock(llmResp)), &parsed) == nil && len(parsed.Graph.Nodes) > 0 {
+		if err := json.Unmarshal([]byte(extractJSONBlock(llmResp)), &parsed); err == nil && len(parsed.Graph.Nodes) > 0 {
 			if parsed.Graph.Version == 0 {
 				parsed.Graph.Version = 2
 			}
 			if parsed.Graph.EntryNode == "" {
 				parsed.Graph.EntryNode = parsed.Graph.Nodes[0].ID
 			}
+			// Sanitize any legacy ai_response node type into a real transfer->ai_agent node
+			for i := range parsed.Graph.Nodes {
+				if parsed.Graph.Nodes[i].Type == ChatNodeAIResponse {
+					parsed.Graph.Nodes[i].Type = ChatNodeTransfer
+					if parsed.Graph.Nodes[i].Config == nil {
+						parsed.Graph.Nodes[i].Config = map[string]any{}
+					}
+					parsed.Graph.Nodes[i].Config["transfer_target"] = "ai_agent"
+				}
+			}
 			return r.SendEnvelope(parsed)
+		} else {
+			a.Log.Warn("Workflow Co-Pilot JSON parse failed, falling back", "error", err)
 		}
+	} else {
+		a.Log.Warn("Workflow Co-Pilot LLM call failed, falling back", "error", llmErr)
 	}
 
 	// Deterministic fallback workflow generator from prompt

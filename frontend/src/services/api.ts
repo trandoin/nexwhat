@@ -445,7 +445,7 @@ export const chatbotService = {
   updateFlow: (id: string, data: any) => api.put(`/chatbot/flows/${id}`, data),
   deleteFlow: (id: string) => api.delete(`/chatbot/flows/${id}`),
   generateFlow: (prompt: string, currentGraph?: any) =>
-    api.post('/chatbot/flows/generate', { prompt, current_graph: currentGraph }),
+    api.post('/chatbot/flows/generate', { prompt, current_graph: currentGraph }, { timeout: 60000 }),
 
   // AI Contexts
   listAIContexts: (params?: { search?: string; page?: number; limit?: number }) =>
