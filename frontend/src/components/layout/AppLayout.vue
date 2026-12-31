@@ -388,7 +388,9 @@ const handleLogout = async () => {
 
       <div class="flex-1 overflow-y-auto">
         <RouterView v-slot="{ Component, route: viewRoute }">
-          <component :is="Component" :key="viewRoute.meta.stableKey ? String(viewRoute.name) : viewRoute.path" />
+          <KeepAlive :max="12" :exclude="['AgentStudioView', 'ChatbotFlowBuilderView', 'CampaignDetailView', 'TemplateDetailView', 'ContactDetailView', 'UserDetailView']">
+            <component :is="Component" :key="viewRoute.meta.stableKey ? String(viewRoute.name) : viewRoute.path" />
+          </KeepAlive>
         </RouterView>
       </div>
       <ActiveCallPanel />

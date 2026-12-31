@@ -1,4 +1,14 @@
 import axios, { type AxiosInstance, type AxiosError, type InternalAxiosRequestConfig } from 'axios'
+import {
+  buildSWRKey,
+  clearSWRCache,
+  getInFlight,
+  getSWREntry,
+  invalidateSWRByUrl,
+  setInFlight,
+  setSWREntry,
+  shouldSkipSWRCache
+} from '@/lib/swrCache'
 
 // Get base path from server-injected config or fallback
 const basePath = ((window as any).__BASE_PATH__ ?? '').replace(/\/$/, '')
@@ -12,6 +22,48 @@ export const api: AxiosInstance = axios.create({
     'Content-Type': 'application/json'
   }
 })
+
+// Platform-wide Stale-While-Revalidate (SWR) wrapper on api.get
+const rawGet = api.get.bind(api)
+api.get = (function swrGet(url: string, config?: any) {
+  if (shouldSkipSWRCache(url, config)) {
+    return rawGet(url, config)
+  }
+
+  const key = buildSWRKey(url, config?.params)
+  const hit = getSWREntry(key)
+
+  if (hit?.isFresh) {
+    return Promise.resolve(hit.response)
+  }
+
+  if (hit?.isStale) {
+    // Serve cached data in 0ms and silently revalidate in background
+    if (!getInFlight(key)) {
+      const bg = rawGet(url, config)
+        .then((res) => {
+          setSWREntry(key, res)
+          return res
+        })
+        .catch(() => hit.response)
+      setInFlight(key, bg)
+    }
+    return Promise.resolve(hit.response)
+  }
+
+  // Deduplicate concurrent identical GET requests
+  const existing = getInFlight(key)
+  if (existing) {
+    return existing
+  }
+
+  const req = rawGet(url, config).then((res) => {
+    setSWREntry(key, res)
+    return res
+  })
+  setInFlight(key, req)
+  return req
+}) as typeof api.get
 
 // Helper to read a cookie by name
 function getCookie(name: string): string | null {
@@ -94,9 +146,15 @@ async function refreshAccessToken(): Promise<void> {
   }
 }
 
-// Response interceptor for error handling
+// Response interceptor for SWR cache invalidation + error handling
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const method = (response.config?.method || '').toUpperCase()
+    if (method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE') {
+      invalidateSWRByUrl(response.config?.url)
+    }
+    return response
+  },
   async (error: AxiosError) => {
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean }
 
@@ -149,6 +207,7 @@ api.interceptors.response.use(
         localStorage.removeItem('user')
         localStorage.removeItem('auth_token')
         localStorage.removeItem('refresh_token')
+        clearSWRCache()
 
         // Only redirect to login if the user is currently on a protected route!
         const publicPrefixes = ['/', '/login', '/register', '/about', '/privacy', '/terms', '/refund', '/services', '/industries']

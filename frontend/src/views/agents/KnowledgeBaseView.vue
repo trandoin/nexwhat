@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onActivated } from 'vue'
 import { knowledgeRagService, type KnowledgeDocumentItem, type RAGSearchMatch } from '@/services/api'
 import {
   BookOpen,
@@ -41,15 +41,19 @@ const searching = ref(false)
 const searchMatches = ref<RAGSearchMatch[]>([])
 const hasSearched = ref(false)
 
-async function loadDocuments() {
-  loading.value = true
+async function loadDocuments(silent = false) {
+  if (!silent && documents.value.length === 0) {
+    loading.value = true
+  }
   try {
     const resp = await knowledgeRagService.list()
     const payload = (resp.data as any)?.data || resp.data
     documents.value = payload?.documents || []
     totalChunks.value = payload?.total_chunks || 0
   } catch (err: any) {
-    toast.value = { type: 'error', message: err?.response?.data?.message || 'Failed to load knowledge documents' }
+    if (!silent) {
+      toast.value = { type: 'error', message: err?.response?.data?.message || 'Failed to load knowledge documents' }
+    }
   } finally {
     loading.value = false
   }
@@ -169,7 +173,8 @@ function formatBytes(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
 }
 
-onMounted(loadDocuments)
+onMounted(() => loadDocuments(false))
+onActivated(() => loadDocuments(true))
 </script>
 
 <template>
