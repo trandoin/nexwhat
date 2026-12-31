@@ -913,9 +913,16 @@ Knowledge Base:
 Tone: %s | Reply length: %s
 Already extracted customer fields: %s
 
+WhatsApp Formatting Rules (CRITICAL):
+- Format replies specifically for WhatsApp mobile readability.
+- Use short scannable paragraphs separated by a blank line (\n\n).
+- Use WhatsApp *bold* (single asterisk, NEVER **double asterisks** or # headings) for key services, prices, or highlights.
+- When listing 2 or more services, options, or details, use clean bullet points (• Item).
+- Put your closing question on its own separate line at the end so it is easy to read and reply to.
+
 Return STRICT JSON (no markdown):
 {
-  "reply": "Your natural WhatsApp reply to the customer",
+  "reply": "Your cleanly formatted WhatsApp reply to the customer",
   "extracted_fields": {"field_key": "value_if_mentioned_by_user"},
   "handover": false,
   "handover_reason": ""
@@ -1167,10 +1174,58 @@ func (a *App) GenerateChatbotFlowFromPrompt(r *fastglue.Request) error {
 		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, "Please describe the workflow you want to build", nil, "")
 	}
 
-	systemPrompt := `You are an AI Workflow Architect for NexWhat WhatsApp Chatbot Builder.
+	// Gather the organization's real business context: Org name, Vector RAG Knowledge Base, and AI Agents
+	var businessContextParts []string
+	var org models.Organization
+	if err := a.DB.Where("id = ?", orgID).First(&org).Error; err == nil && org.Name != "" {
+		businessContextParts = append(businessContextParts, "Business / Organization Name: "+org.Name)
+	}
+	var kbDocs []models.KnowledgeDocument
+	if err := a.DB.Where("organization_id = ? AND status = ?", orgID, "indexed").Order("created_at desc").Limit(10).Find(&kbDocs).Error; err == nil && len(kbDocs) > 0 {
+		var docLines []string
+		for _, d := range kbDocs {
+			preview := d.RawPreview
+			if len(preview) > 180 {
+				preview = preview[:180] + "..."
+			}
+			docLines = append(docLines, fmt.Sprintf("- %s (%s): %s", d.Title, d.SourceType, preview))
+		}
+		businessContextParts = append(businessContextParts, "Indexed Business Knowledge Base Sources:\n"+strings.Join(docLines, "\n"))
+	}
+	if ragMatches := a.retrieveOrgRAGContext(r.RequestCtx, orgID, prompt+" services products pricing about", 5); len(ragMatches) > 0 {
+		var ragLines []string
+		for _, m := range ragMatches {
+			ragLines = append(ragLines, fmt.Sprintf("- [%s]: %s", m.DocumentTitle, m.Content))
+		}
+		businessContextParts = append(businessContextParts, "Relevant Business Facts (Vector RAG):\n"+strings.Join(ragLines, "\n"))
+	}
+	var orgAgents []models.AIAgent
+	if err := a.DB.Where("organization_id = ?", orgID).Order("updated_at desc").Limit(5).Find(&orgAgents).Error; err == nil && len(orgAgents) > 0 {
+		var agLines []string
+		for _, ag := range orgAgents {
+			agLines = append(agLines, fmt.Sprintf("- AI Agent \"%s\" (id: %s, status: %s): %s", ag.Name, ag.ID.String(), ag.Status, ag.Goal))
+		}
+		businessContextParts = append(businessContextParts, "Available AI Agents:\n"+strings.Join(agLines, "\n"))
+	}
+	businessContext := strings.Join(businessContextParts, "\n\n")
+	if businessContext == "" {
+		businessContext = "No business knowledge base uploaded yet."
+	}
+
+	systemPrompt := fmt.Sprintf(`You are NexWhat AI Workflow Architect for the WhatsApp Chatbot Builder.
+ALWAYS tailor the workflow name, welcome greeting, button options, messages, and lead capture questions to THIS SPECIFIC BUSINESS using its Business Context & Knowledge Base below (never invent unrelated generic e-commerce/order-tracking flows unless the business is an online store).
+
+=== BUSINESS CONTEXT & KNOWLEDGE BASE ===
+%s
+=========================================
+
+Formatting rules for every WhatsApp message node:
+- Use clean WhatsApp formatting: *bold* (single asterisks), bullet points (•), and line breaks (\n\n).
+- For transfer nodes: set "transfer_target": "ai_agent" and "ai_agent_id": "<agent id>" when routing to an AI Agent, or "transfer_target": "human" for human support.
+
 Generate a valid v2 Flow Graph JSON matching this exact schema (STRICT JSON, no markdown):
 {
-  "name": "Workflow Name",
+  "name": "Business-Specific Workflow Name",
   "description": "Short description",
   "graph": {
     "version": 2,
@@ -1184,7 +1239,7 @@ Generate a valid v2 Flow Graph JSON matching this exact schema (STRICT JSON, no 
     ]
   }
 }
-Space nodes vertically by ~160px so the visual canvas looks clean and readable.`
+Space nodes vertically by ~160px and horizontally by ~260px for branches so the visual canvas looks clean and readable.`, businessContext)
 
 	userPrompt := "Build this WhatsApp workflow:\n" + prompt
 	if req.CurrentGraph != nil {

@@ -154,7 +154,11 @@ func applyOutboundGuardrails(agentName, reply string) (string, []string) {
 		triggered = append(triggered, "L2:outbound_secret_redacted")
 	}
 
-	// Layer 7: WhatsApp policy & formatting safety (strip HTML, cap length)
+	// Layer 7: WhatsApp policy & formatting safety (convert Markdown **bold** -> WhatsApp *bold*, strip HTML, cap length)
+	markdownBoldRe := regexp.MustCompile(`\*\*([^*]+)\*\*`)
+	if markdownBoldRe.MatchString(out) {
+		out = markdownBoldRe.ReplaceAllString(out, "*$1*")
+	}
 	if htmlTagRe.MatchString(out) {
 		out = htmlTagRe.ReplaceAllString(out, "")
 		triggered = append(triggered, "L7:html_stripped")

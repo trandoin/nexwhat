@@ -254,6 +254,11 @@
     color: #ffffff;
   }
 
+  .light #main-content [class*="bg-[#0A4740]"] .text-white\/70,
+  .light #main-content [class*="bg-[#0A4740]"] .text-white\/80 {
+    color: rgba(255, 255, 255, 0.8);
+  }
+
   .light #main-content input::placeholder,
   .light #main-content textarea::placeholder,
   .light [role="dialog"] input::placeholder,
