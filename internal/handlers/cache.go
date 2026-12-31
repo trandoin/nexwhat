@@ -264,6 +264,13 @@ func (a *App) InvalidateWhatsAppAccountCache(phoneID string) {
 	a.Redis.Del(ctx, cacheKey)
 }
 
+// cachedWebhook wraps models.Webhook so Secret (tagged json:"-" on the model to
+// avoid HTTP API exposure) is preserved when serialized to Redis for HMAC signing.
+type cachedWebhook struct {
+	models.Webhook
+	Secret string `json:"secret,omitempty"`
+}
+
 // getWebhooksCached retrieves active webhooks for an organization from cache or database
 func (a *App) getWebhooksCached(orgID uuid.UUID) ([]models.Webhook, error) {
 	ctx := context.Background()
@@ -272,8 +279,14 @@ func (a *App) getWebhooksCached(orgID uuid.UUID) ([]models.Webhook, error) {
 	// Try cache first
 	cached, err := a.Redis.Get(ctx, cacheKey).Result()
 	if err == nil && cached != "" {
-		var webhooks []models.Webhook
-		if err := json.Unmarshal([]byte(cached), &webhooks); err == nil {
+		var entries []cachedWebhook
+		if err := json.Unmarshal([]byte(cached), &entries); err == nil {
+			webhooks := make([]models.Webhook, len(entries))
+			for i, e := range entries {
+				wh := e.Webhook
+				wh.Secret = e.Secret
+				webhooks[i] = wh
+			}
 			return webhooks, nil
 		}
 	}
@@ -284,8 +297,15 @@ func (a *App) getWebhooksCached(orgID uuid.UUID) ([]models.Webhook, error) {
 		return nil, err
 	}
 
-	// Cache the result
-	if data, err := json.Marshal(webhooks); err == nil {
+	// Cache the result including Secret for HMAC signing
+	entries := make([]cachedWebhook, len(webhooks))
+	for i, wh := range webhooks {
+		entries[i] = cachedWebhook{
+			Webhook: wh,
+			Secret:  wh.Secret,
+		}
+	}
+	if data, err := json.Marshal(entries); err == nil {
 		a.Redis.Set(ctx, cacheKey, data, webhooksCacheTTL)
 	}
 
