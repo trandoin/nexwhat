@@ -201,15 +201,15 @@
     border-color: #e2e8f0;
   }
 
-  /* Prevent invisible white text on light surfaces (while preserving white text on dark/colored buttons & badges) */
-  .light #main-content .text-white:not([class*="bg-[#0A4740]"]):not([class*="bg-emerald-5"]):not([class*="bg-emerald-6"]):not([class*="bg-emerald-7"]):not([class*="bg-green-5"]):not([class*="bg-green-6"]):not([class*="bg-primary"]):not([class*="bg-gradient-"]):not([class*="bg-rose-5"]):not([class*="bg-rose-6"]):not([class*="bg-red-5"]):not([class*="bg-red-6"]):not([class*="bg-blue-5"]):not([class*="bg-blue-6"]):not([class*="bg-purple-5"]):not([class*="bg-purple-6"]):not([class*="bg-amber-5"]):not([class*="bg-amber-6"]):not([class*="bg-indigo-"]):not([class*="bg-teal-5"]):not([class*="bg-teal-6"]):not([class*="bg-slate-9"]):not([class*="bg-gray-9"]):not([class*="bg-black"]),
-  .light [role="dialog"] .text-white:not([class*="bg-[#0A4740]"]):not([class*="bg-emerald-5"]):not([class*="bg-emerald-6"]):not([class*="bg-emerald-7"]):not([class*="bg-green-5"]):not([class*="bg-green-6"]):not([class*="bg-primary"]):not([class*="bg-gradient-"]):not([class*="bg-rose-5"]):not([class*="bg-rose-6"]):not([class*="bg-red-5"]):not([class*="bg-red-6"]):not([class*="bg-blue-5"]):not([class*="bg-blue-6"]):not([class*="bg-purple-5"]):not([class*="bg-purple-6"]):not([class*="bg-amber-5"]):not([class*="bg-amber-6"]):not([class*="bg-indigo-"]):not([class*="bg-teal-5"]):not([class*="bg-teal-6"]):not([class*="bg-slate-9"]):not([class*="bg-gray-9"]):not([class*="bg-black"]) {
+  /* Prevent invisible white text on light surfaces (low specificity via :where so explicit light: & dark-container rules always win) */
+  :where(.light #main-content .text-white:not([class*="bg-[#0A4740]"]):not([class*="bg-emerald-5"]):not([class*="bg-emerald-6"]):not([class*="bg-emerald-7"]):not([class*="bg-green-5"]):not([class*="bg-green-6"]):not([class*="bg-primary"]):not([class*="bg-gradient-"]):not([class*="bg-rose-5"]):not([class*="bg-rose-6"]):not([class*="bg-red-5"]):not([class*="bg-red-6"]):not([class*="bg-blue-5"]):not([class*="bg-blue-6"]):not([class*="bg-purple-5"]):not([class*="bg-purple-6"]):not([class*="bg-amber-5"]):not([class*="bg-amber-6"]):not([class*="bg-indigo-"]):not([class*="bg-teal-5"]):not([class*="bg-teal-6"]):not([class*="bg-slate-9"]):not([class*="bg-gray-9"]):not([class*="bg-black"])),
+  :where(.light [role="dialog"] .text-white:not([class*="bg-[#0A4740]"]):not([class*="bg-emerald-5"]):not([class*="bg-emerald-6"]):not([class*="bg-emerald-7"]):not([class*="bg-green-5"]):not([class*="bg-green-6"]):not([class*="bg-primary"]):not([class*="bg-gradient-"]):not([class*="bg-rose-5"]):not([class*="bg-rose-6"]):not([class*="bg-red-5"]):not([class*="bg-red-6"]):not([class*="bg-blue-5"]):not([class*="bg-blue-6"]):not([class*="bg-purple-5"]):not([class*="bg-purple-6"]):not([class*="bg-amber-5"]):not([class*="bg-amber-6"]):not([class*="bg-indigo-"]):not([class*="bg-teal-5"]):not([class*="bg-teal-6"]):not([class*="bg-slate-9"]):not([class*="bg-gray-9"]):not([class*="bg-black"])) {
     color: #0f172a;
   }
 
   /* Prevent text disappearing to white on hover in Light Mode */
-  .light #main-content .hover\:text-white:hover:not([class*="bg-[#0A4740]"]):not([class*="bg-emerald-5"]):not([class*="bg-emerald-6"]):not([class*="bg-primary"]):not([class*="bg-rose-5"]):not([class*="bg-red-5"]),
-  .light [role="dialog"] .hover\:text-white:hover:not([class*="bg-[#0A4740]"]):not([class*="bg-emerald-5"]):not([class*="bg-emerald-6"]):not([class*="bg-primary"]) {
+  :where(.light #main-content .hover\:text-white:hover:not([class*="bg-[#0A4740]"]):not([class*="bg-emerald-5"]):not([class*="bg-emerald-6"]):not([class*="bg-primary"]):not([class*="bg-rose-5"]):not([class*="bg-red-5"])),
+  :where(.light [role="dialog"] .hover\:text-white:hover:not([class*="bg-[#0A4740]"]):not([class*="bg-emerald-5"]):not([class*="bg-emerald-6"]):not([class*="bg-primary"])) {
     color: #0A4740;
   }
 
@@ -220,22 +220,22 @@
   }
 
   /* Crisp secondary & muted text contrast in Light Mode */
-  .light #main-content .text-slate-200,
-  .light #main-content .text-slate-300,
-  .light #main-content .text-white\/80,
-  .light #main-content .text-white\/70,
-  .light #main-content .text-white\/60 {
+  :where(.light #main-content .text-slate-200),
+  :where(.light #main-content .text-slate-300),
+  :where(.light #main-content .text-white\/80),
+  :where(.light #main-content .text-white\/70),
+  :where(.light #main-content .text-white\/60) {
     color: #334155;
   }
 
-  .light #main-content .text-white\/50,
-  .light #main-content .text-white\/40 {
+  :where(.light #main-content .text-white\/50),
+  :where(.light #main-content .text-white\/40) {
     color: #64748b;
   }
 
   /* Rich forest-emerald contrast instead of washed-out pastel green in Light Mode */
-  .light #main-content .text-emerald-300:not([class*="bg-[#0A4740]"]),
-  .light #main-content .text-emerald-400:not([class*="bg-[#0A4740]"]) {
+  :where(.light #main-content .text-emerald-300:not([class*="bg-[#0A4740]"])),
+  :where(.light #main-content .text-emerald-400:not([class*="bg-[#0A4740]"])) {
     color: #047857;
   }
 
@@ -244,6 +244,9 @@
   .light #main-content [class*="bg-[#0A4740]"] .light\:text-white,
   .light #main-content [class*="bg-[#0A4740]"] .text-slate-200,
   .light #main-content [class*="bg-[#0A4740]"] .text-slate-300,
+  .light #main-content [class*="bg-[#0A4740]"] h1,
+  .light #main-content [class*="bg-[#0A4740]"] h2,
+  .light #main-content [class*="bg-[#0A4740]"] h3,
   .light #main-content [class*="bg-gradient-"] .text-white,
   .light #main-content [class*="bg-emerald-5"] .text-white,
   .light #main-content [class*="bg-emerald-6"] .text-white,
@@ -254,25 +257,25 @@
   .light #main-content [class*="bg-primary"] .text-white,
   .light [role="dialog"] [class*="bg-gradient-"] .text-white,
   .light [role="dialog"] [class*="bg-[#0A4740]"] .text-white {
-    color: #ffffff;
+    color: #ffffff !important;
   }
 
   .light #main-content [class*="bg-[#0A4740]"] .text-emerald-300,
   .light #main-content [class*="bg-[#0A4740]"] .text-emerald-400 {
-    color: #6ee7b7;
+    color: #6ee7b7 !important;
   }
 
   .light #main-content [class*="bg-[#0A4740]"] .text-white\/70,
   .light #main-content [class*="bg-[#0A4740]"] .text-white\/80,
   .light #main-content [class*="bg-[#0A4740]"] .text-slate-400 {
-    color: rgba(255, 255, 255, 0.85);
+    color: rgba(255, 255, 255, 0.85) !important;
   }
 
   .light #main-content [class*="bg-[#0A4740]"] .bg-white\/\[0\.04\],
   .light #main-content [class*="bg-[#0A4740]"] .bg-white\/\[0\.05\],
   .light #main-content [class*="bg-[#0A4740]"] .bg-white\/10 {
-    background-color: rgba(255, 255, 255, 0.12);
-    color: #ffffff;
+    background-color: rgba(255, 255, 255, 0.14) !important;
+    color: #ffffff !important;
   }
 
   .light #main-content input::placeholder,
