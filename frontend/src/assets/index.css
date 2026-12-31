@@ -239,8 +239,11 @@
     color: #047857;
   }
 
-  /* Keep icons/text inside dark or colored containers crisp white */
+  /* Keep icons/text inside dark or colored containers crisp white / bright mint */
   .light #main-content [class*="bg-[#0A4740]"] .text-white,
+  .light #main-content [class*="bg-[#0A4740]"] .light\:text-white,
+  .light #main-content [class*="bg-[#0A4740]"] .text-slate-200,
+  .light #main-content [class*="bg-[#0A4740]"] .text-slate-300,
   .light #main-content [class*="bg-gradient-"] .text-white,
   .light #main-content [class*="bg-emerald-5"] .text-white,
   .light #main-content [class*="bg-emerald-6"] .text-white,
@@ -254,9 +257,22 @@
     color: #ffffff;
   }
 
+  .light #main-content [class*="bg-[#0A4740]"] .text-emerald-300,
+  .light #main-content [class*="bg-[#0A4740]"] .text-emerald-400 {
+    color: #6ee7b7;
+  }
+
   .light #main-content [class*="bg-[#0A4740]"] .text-white\/70,
-  .light #main-content [class*="bg-[#0A4740]"] .text-white\/80 {
-    color: rgba(255, 255, 255, 0.8);
+  .light #main-content [class*="bg-[#0A4740]"] .text-white\/80,
+  .light #main-content [class*="bg-[#0A4740]"] .text-slate-400 {
+    color: rgba(255, 255, 255, 0.85);
+  }
+
+  .light #main-content [class*="bg-[#0A4740]"] .bg-white\/\[0\.04\],
+  .light #main-content [class*="bg-[#0A4740]"] .bg-white\/\[0\.05\],
+  .light #main-content [class*="bg-[#0A4740]"] .bg-white\/10 {
+    background-color: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
   }
 
   .light #main-content input::placeholder,
