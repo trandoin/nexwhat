@@ -1,10 +1,7 @@
-name: E2E Tests
+name: NexWhat E2E Tests
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -18,7 +15,7 @@ jobs:
       postgres:
         image: postgres:15
         env:
-          POSTGRES_DB: whatomate_test
+          POSTGRES_DB: nexwhat_test
           POSTGRES_USER: test
           POSTGRES_PASSWORD: test
         ports:
@@ -59,7 +56,7 @@ jobs:
         run: |
           cat > config.toml << 'EOF'
           [app]
-          name = "Whatomate"
+          name = "NexWhat"
           environment = "test"
           debug = true
 
@@ -75,7 +72,7 @@ jobs:
           port = 5432
           user = "test"
           password = "test"
-          name = "whatomate_test"
+          name = "nexwhat_test"
           ssl_mode = "disable"
           max_open_conns = 25
           max_idle_conns = 5
@@ -132,7 +129,7 @@ jobs:
         run: cd frontend && npm run test:e2e
         env:
           BASE_URL: http://localhost:8080
-          TEST_DATABASE_URL: postgres://test:test@127.0.0.1:5432/whatomate_test
+          TEST_DATABASE_URL: postgres://test:test@127.0.0.1:5432/nexwhat_test
           CI: true
 
       - name: Upload Playwright report

@@ -884,7 +884,7 @@
     "customHeaders": "ترويسات مخصصة (اختياري)",
     "headerName": "اسم الترويسة",
     "headerValue": "القيمة",
-    "configureWebhook": "تكوين ويب هوك لتلقي الأحداث من Whatomate",
+    "configureWebhook": "تكوين ويب هوك لتلقي الأحداث من NexWhat",
     "deleteWebhook": "حذف ويب هوك",
     "nameRequired": "الاسم مطلوب",
     "urlRequired": "الرابط مطلوب",

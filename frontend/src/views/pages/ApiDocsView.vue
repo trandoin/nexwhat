@@ -813,7 +813,7 @@ const envelopeExample = `// Success envelope
             <div>
               <h2 class="text-2xl font-bold text-white tracking-tight">8. Incoming Webhooks &amp; HMAC-SHA256 Verification</h2>
               <p class="text-sm text-slate-400 mt-1">
-                Every webhook POST includes <code class="text-emerald-300">Content-Type: application/json</code>, <code class="text-emerald-300">User-Agent: Whatomate-Webhook/1.0</code>, and <code class="text-emerald-300">X-Webhook-Signature: sha256=&lt;hex&gt;</code> when a secret is set. Non-2xx responses retry <strong>3 times</strong> with exponential backoff (1s, 2s, 4s).
+                Every webhook POST includes <code class="text-emerald-300">Content-Type: application/json</code>, <code class="text-emerald-300">User-Agent: NexWhat-Webhook/1.0</code>, and <code class="text-emerald-300">X-Webhook-Signature: sha256=&lt;hex&gt;</code> when a secret is set. Non-2xx responses retry <strong>3 times</strong> with exponential backoff (1s, 2s, 4s).
               </p>
             </div>
 

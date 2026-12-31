@@ -247,7 +247,7 @@
   .light #main-content [class*="bg-[#0A4740]"] h1,
   .light #main-content [class*="bg-[#0A4740]"] h2,
   .light #main-content [class*="bg-[#0A4740]"] h3,
-  .light #main-content [class*="bg-gradient-"] .text-white,
+  .light #main-content [class*="bg-gradient-"]:not(.card-depth) .text-white,
   .light #main-content [class*="bg-emerald-5"] .text-white,
   .light #main-content [class*="bg-emerald-6"] .text-white,
   .light #main-content [class*="bg-blue-5"] .text-white,
