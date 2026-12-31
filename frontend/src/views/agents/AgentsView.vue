@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { agentsService, accountsService } from '@/services/api'
+import { agentsService, accountsService, knowledgeRagService } from '@/services/api'
 import { Button } from '@/components/ui/button'
 import { toast } from 'vue-sonner'
 import {
   Bot,
-  Sparkles,
   Plus,
   ArrowRight,
   Loader2,
@@ -15,7 +14,9 @@ import {
   PauseCircle,
   MessageSquare,
   AlertCircle,
-  Wand2
+  Mic,
+  MicOff,
+  ArrowLeft
 } from 'lucide-vue-next'
 
 interface AIAgentItem {
@@ -37,52 +38,96 @@ const accounts = ref<Array<{ id: string; name: string }>>([])
 const selectedAccount = ref('')
 const isLoading = ref(true)
 const isGenerating = ref(false)
-const promptInput = ref('')
+const showSetupForm = ref(false)
 
-const jobTemplates = [
+// Clean "Set up your AI Agent" form fields
+const agentDescription = ref('')
+const websiteUrl = ref('')
+const businessType = ref('E-commerce')
+const specialInstructions = ref('')
+const agentName = ref('')
+const greetingMessage = ref('')
+
+// Voice-to-text ("Hold to talk")
+const isListening = ref(false)
+let speechRec: any = null
+
+const businessTypes = [
   {
-    title: 'Real Estate',
-    subtitle: 'Enquiries to site visits',
-    bubbleUser: '2BHK Baner mein kitne ka hai?',
-    bubbleAi: '2BHK 90L–1.1Cr tak hai. Kya aap is Saturday site visit book karna chahenge?',
-    prompt: 'Answer property enquiries, find out flat size (2BHK/3BHK), budget, and when they plan to buy, then book a site visit. Hand over to a human if someone asks for a special discount.'
+    value: 'E-commerce',
+    hint: 'Your agent can recommend products, answer order queries, and qualify buyers.'
   },
   {
-    title: 'Clinic & Healthcare',
-    subtitle: 'Appointments, timings & fees',
-    bubbleUser: 'Dr. Mehta kal available hain?',
-    bubbleAi: 'Haan, kal 11:30 AM ya 4:00 PM slot available hai. Kaunsa book kar doon?',
-    prompt: 'Handle clinic appointment requests, share consultation timings and fees, collect patient name, mobile number, and preferred slot, and hand over urgent medical queries to a receptionist.'
+    value: 'Real Estate',
+    hint: 'Your agent can answer property questions, qualify budget, and book site visits.'
   },
   {
-    title: 'Coaching & EdTech',
-    subtitle: 'Courses to demo class',
-    bubbleUser: 'Class 11 JEE batch fees kya hai?',
-    bubbleAi: 'Fees ₹45,000/year hai. Kya aap kal ka free demo class join karna chahenge?',
-    prompt: 'Answer course, batch timing, and fee questions for a coaching institute, collect student name, course interest, and phone number, and book a free demo class.'
+    value: 'Clinic & Healthcare',
+    hint: 'Your agent can share timings & fees and book patient appointments.'
   },
   {
-    title: 'D2C Online Store',
-    subtitle: 'Orders, COD & product discovery',
-    bubbleUser: 'COD milega? Size M chahiye',
-    bubbleAi: 'Haan, COD available hai! Apna naam, mobile aur delivery pincode bhej dijiye.',
-    prompt: 'Assist customers with product inquiries for a D2C brand, recommend options, collect customer name, mobile number, email, delivery address, and product interest. Hand over custom bulk orders or refunds to a human.'
+    value: 'Coaching & EdTech',
+    hint: 'Your agent can share course details, fees, and register students for demo classes.'
   },
   {
-    title: 'Logistics & Courier',
-    subtitle: 'Pickups, tracking & delays',
-    bubbleUser: 'Shipment #4021 abhi tak deliver nahi hua',
-    bubbleAi: 'Tracking check kar raha hoon — parcel aapke city hub pahunch gaya hai, aaj shaam tak deliver ho jayega.',
-    prompt: 'Handle shipment tracking enquiries, pickup bookings, and delivery delay updates. Collect AWB/order number, customer name, and phone. Escalate damaged or lost parcel complaints to support.'
+    value: 'Salon & Services',
+    hint: 'Your agent can share service menus, prices, and book appointment slots.'
   },
   {
-    title: 'Home Services',
-    subtitle: 'Repairs to booked slots',
-    bubbleUser: 'AC thanda nahi kar raha',
-    bubbleAi: 'Samajh gaya. Aaj 4 PM ya kal 11 AM technician bhej sakte hain. Kaunsa slot theek rahega?',
-    prompt: 'Book home appliance repair and maintenance visits. Collect customer name, appliance issue, address, and preferred time slot, and confirm technician visit.'
+    value: 'Logistics & Courier',
+    hint: 'Your agent can handle pickup bookings, tracking queries, and support handovers.'
+  },
+  {
+    value: 'General Business',
+    hint: 'Your agent answers customer FAQs, captures leads, and hands over complex queries.'
   }
 ]
+
+const currentBusinessHint = computed(() => {
+  return businessTypes.find(b => b.value === businessType.value)?.hint || ''
+})
+
+function startVoiceInput() {
+  const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+  if (!SR) {
+    toast.error('Voice input is not supported in this browser.')
+    return
+  }
+  try {
+    speechRec = new SR()
+    speechRec.lang = 'en-IN'
+    speechRec.interimResults = false
+    speechRec.onresult = (event: any) => {
+      const transcript = event.results?.[0]?.[0]?.transcript || ''
+      if (transcript) {
+        agentDescription.value = agentDescription.value
+          ? `${agentDescription.value.trim()} ${transcript}`
+          : transcript
+      }
+    }
+    speechRec.onend = () => {
+      isListening.value = false
+    }
+    speechRec.onerror = () => {
+      isListening.value = false
+    }
+    isListening.value = true
+    speechRec.start()
+  } catch {
+    isListening.value = false
+  }
+}
+
+function stopVoiceInput() {
+  if (speechRec && isListening.value) {
+    try {
+      speechRec.stop()
+    } catch {
+      // ignore
+    }
+  }
+  isListening.value = false
+}
 
 async function loadAgents() {
   isLoading.value = true
@@ -94,6 +139,9 @@ async function loadAgents() {
     if (agentsRes.status === 'fulfilled') {
       const data = agentsRes.value.data?.data || agentsRes.value.data
       agents.value = data?.agents || []
+      if (agents.value.length === 0) {
+        showSetupForm.value = true
+      }
     }
     if (accRes.status === 'fulfilled') {
       const accData = accRes.value.data?.data?.accounts || accRes.value.data?.accounts || accRes.value.data?.data || []
@@ -111,23 +159,72 @@ async function loadAgents() {
   }
 }
 
-async function createFromPrompt(customPrompt?: string) {
-  const brief = (customPrompt ?? promptInput.value).trim()
-  if (!brief) {
-    toast.error('Please describe what your AI agent should do')
+async function createAgent() {
+  const desc = agentDescription.value.trim()
+  const site = websiteUrl.value.trim()
+  if (!desc && !site) {
+    toast.error('Please describe your agent or enter your website URL')
     return
   }
+
   isGenerating.value = true
   try {
+    // 1. If website URL provided, trigger automatic multi-page Vector RAG indexing in background
+    if (site && (site.startsWith('http://') || site.startsWith('https://'))) {
+      let hostTitle = site
+      try {
+        hostTitle = new URL(site).hostname.replace(/^www\./, '')
+      } catch {
+        // keep raw
+      }
+      knowledgeRagService
+        .addSource({
+          source_type: 'url',
+          title: hostTitle,
+          source_url: site
+        })
+        .catch(() => {
+          // non-blocking: user can also re-index from Knowledge Base
+        })
+    }
+
+    // 2. Compose structured brief for Playbook generation
+    const parts: string[] = []
+    if (agentName.value.trim()) parts.push(`Business / Agent Name: ${agentName.value.trim()}.`)
+    parts.push(`Business Type: ${businessType.value}.`)
+    if (desc) parts.push(desc)
+    if (site) parts.push(`Website: ${site}.`)
+    if (specialInstructions.value.trim()) {
+      parts.push(`Special rules and offers: ${specialInstructions.value.trim()}.`)
+    }
+    if (greetingMessage.value.trim()) {
+      parts.push(`Use this exact greeting message: "${greetingMessage.value.trim()}".`)
+    }
+
     const res = await agentsService.generate({
-      prompt: brief,
+      prompt: parts.join(' '),
       whatsapp_account: selectedAccount.value || undefined
     })
     const created = res.data?.data || res.data
-    toast.success(`Agent "${created.name}" generated!`)
+
+    // Apply custom name / greeting if provided
+    if (created?.id && (agentName.value.trim() || greetingMessage.value.trim())) {
+      const updatedPlaybook = { ...(created.playbook || {}) }
+      if (greetingMessage.value.trim()) {
+        updatedPlaybook.greeting = greetingMessage.value.trim()
+      }
+      await agentsService
+        .update(created.id, {
+          name: agentName.value.trim() || created.name,
+          playbook: updatedPlaybook
+        })
+        .catch(() => {})
+    }
+
+    toast.success(`Agent "${agentName.value.trim() || created.name}" is ready!`)
     router.push(`/agents/${created.id}`)
   } catch (err: any) {
-    toast.error(err?.response?.data?.message || 'Failed to generate AI agent')
+    toast.error(err?.response?.data?.message || 'Failed to create AI agent')
   } finally {
     isGenerating.value = false
   }
@@ -151,6 +248,7 @@ async function deleteAgent(agent: AIAgentItem, e: Event) {
   try {
     await agentsService.delete(agent.id)
     agents.value = agents.value.filter(a => a.id !== agent.id)
+    if (agents.value.length === 0) showSetupForm.value = true
     toast.success('Agent deleted')
   } catch {
     toast.error('Failed to delete agent')
@@ -161,90 +259,186 @@ onMounted(loadAgents)
 </script>
 
 <template>
-  <div class="min-h-full bg-[#080c14] text-slate-100 px-4 sm:px-8 py-6 max-w-[1360px] mx-auto space-y-8">
-    <!-- Top Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div>
-        <div class="flex items-center gap-2.5">
-          <div class="h-10 w-10 rounded-2xl bg-gradient-to-br from-emerald-500/20 to-teal-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+  <div class="min-h-full bg-[#080c14] light:bg-[#f5f8fa] text-slate-100 light:text-slate-900 px-4 sm:px-8 py-6 max-w-6xl mx-auto space-y-6">
+    <!-- Centered Clean "Set up your AI Agent" Card (AiSensy-inspired zero-friction setup) -->
+    <div v-if="showSetupForm" class="py-2 sm:py-6">
+      <div class="max-w-[560px] mx-auto">
+        <button
+          v-if="agents.length > 0"
+          type="button"
+          class="mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-white light:text-slate-500 light:hover:text-slate-900 transition"
+          @click="showSetupForm = false"
+        >
+          <ArrowLeft class="h-3.5 w-3.5" />
+          Back to Your Agents
+        </button>
+
+        <form
+          class="rounded-2xl border border-white/[0.08] bg-[#0d121d] light:bg-white light:border-slate-200 light:shadow-lg p-6 sm:p-7 space-y-5"
+          @submit.prevent="createAgent"
+        >
+          <!-- Card Header -->
+          <div class="flex items-center gap-3">
+            <div class="h-9 w-9 rounded-xl bg-[#0A4740] text-emerald-300 flex items-center justify-center shrink-0">
+              <Bot class="h-5 w-5" />
+            </div>
+            <h1 class="text-lg font-bold text-white light:text-[#0A4740] tracking-tight">
+              Set up your AI Agent
+            </h1>
+          </div>
+
+          <!-- 1. Describe your agent + Hold to talk -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <label class="text-xs font-semibold text-slate-200 light:text-slate-800">
+                Describe your agent
+              </label>
+              <button
+                type="button"
+                @mousedown="startVoiceInput"
+                @mouseup="stopVoiceInput"
+                @mouseleave="stopVoiceInput"
+                @click.prevent="isListening ? stopVoiceInput() : startVoiceInput()"
+                :class="[
+                  'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition',
+                  isListening
+                    ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40'
+                    : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 light:bg-emerald-50 light:text-[#0A4740] light:border-emerald-200 hover:brightness-95'
+                ]"
+              >
+                <MicOff v-if="isListening" class="h-3.5 w-3.5" />
+                <Mic v-else class="h-3.5 w-3.5" />
+                {{ isListening ? 'Listening...' : 'Hold to talk' }}
+              </button>
+            </div>
+            <textarea
+              v-model="agentDescription"
+              rows="4"
+              placeholder="e.g. We're Glow Studio, a salon in Pune for haircuts, colour and bridal makeup. The agent should answer prices, book appointments, and hand bridal enquiries to our team. Keep replies short and friendly."
+              class="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 light:bg-white light:border-slate-300 light:text-slate-900 light:placeholder:text-slate-400 resize-none"
+            />
+            <p class="text-[11px] text-slate-400 light:text-slate-500">
+              What you sell, who you serve, and what the agent should do. Without a website, this becomes its first knowledge page.
+            </p>
+          </div>
+
+          <!-- 2. Website -->
+          <div class="space-y-1.5">
+            <label class="block text-xs font-semibold text-slate-200 light:text-slate-800">
+              Website <span class="text-slate-400 font-normal">(recommended)</span>
+            </label>
+            <input
+              v-model="websiteUrl"
+              type="url"
+              placeholder="https://yourstore.com"
+              class="w-full h-10 rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 light:bg-white light:border-slate-300 light:text-slate-900 light:placeholder:text-slate-400"
+            />
+            <p class="text-[11px] text-slate-400 light:text-slate-500">
+              We'll automatically crawl this to build your agent's knowledge.
+            </p>
+          </div>
+
+          <!-- 3. Business type -->
+          <div class="space-y-1.5">
+            <label class="block text-xs font-semibold text-slate-200 light:text-slate-800">
+              Business type
+            </label>
+            <select
+              v-model="businessType"
+              class="w-full h-10 rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 light:bg-white light:border-slate-300 light:text-slate-900"
+            >
+              <option v-for="bt in businessTypes" :key="bt.value" :value="bt.value">
+                {{ bt.value }}
+              </option>
+            </select>
+            <p class="text-[11px] text-slate-400 light:text-slate-500">
+              {{ currentBusinessHint }}
+            </p>
+          </div>
+
+          <!-- 4. Anything special it should know? -->
+          <div class="space-y-1.5">
+            <label class="block text-xs font-semibold text-slate-200 light:text-slate-800">
+              Anything special it should know?
+            </label>
+            <textarea
+              v-model="specialInstructions"
+              rows="3"
+              placeholder="Optional instructions — e.g. Never promise same-day delivery. Always mention the festive 15% off above ₹1,000."
+              class="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 light:bg-white light:border-slate-300 light:text-slate-900 light:placeholder:text-slate-400 resize-none"
+            />
+          </div>
+
+          <!-- 5. Agent / business name -->
+          <div class="space-y-1.5">
+            <label class="block text-xs font-semibold text-slate-200 light:text-slate-800">
+              Agent / business name
+            </label>
+            <input
+              v-model="agentName"
+              type="text"
+              placeholder="How the agent introduces itself"
+              class="w-full h-10 rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 light:bg-white light:border-slate-300 light:text-slate-900 light:placeholder:text-slate-400"
+            />
+          </div>
+
+          <!-- 6. Greeting message -->
+          <div class="space-y-1.5">
+            <label class="block text-xs font-semibold text-slate-200 light:text-slate-800">
+              Greeting message
+            </label>
+            <input
+              v-model="greetingMessage"
+              type="text"
+              placeholder="Sent word-for-word as the first message (optional)"
+              class="w-full h-10 rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 light:bg-white light:border-slate-300 light:text-slate-900 light:placeholder:text-slate-400"
+            />
+          </div>
+
+          <!-- Footer Action -->
+          <div class="pt-3 border-t border-white/[0.08] light:border-slate-100 flex items-center justify-end">
+            <Button
+              type="submit"
+              :disabled="isGenerating || (!agentDescription.trim() && !websiteUrl.trim())"
+              class="h-10 px-6 rounded-xl bg-[#0A4740] hover:bg-[#0d5a51] text-white font-semibold text-sm gap-2 shadow-sm disabled:opacity-50"
+            >
+              <Loader2 v-if="isGenerating" class="h-4 w-4 animate-spin" />
+              {{ isGenerating ? 'Creating agent...' : 'Create agent' }}
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Existing Agents List View -->
+    <template v-else>
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div class="h-10 w-10 rounded-xl bg-[#0A4740] text-emerald-300 flex items-center justify-center shrink-0">
             <Bot class="h-5 w-5" />
           </div>
           <div>
-            <h1 class="text-2xl font-bold tracking-tight text-white">AI Agents</h1>
-            <p class="text-xs text-slate-400">
+            <h1 class="text-xl font-bold tracking-tight text-white light:text-slate-900">AI Agents</h1>
+            <p class="text-xs text-slate-400 light:text-slate-500">
               {{ agents.length }} total • {{ agents.filter(a => a.status === 'live').length }} live on WhatsApp
             </p>
           </div>
         </div>
+
+        <Button
+          class="h-10 px-5 rounded-xl bg-[#0A4740] hover:bg-[#0d5a51] text-white font-semibold text-xs gap-1.5"
+          @click="showSetupForm = true"
+        >
+          <Plus class="h-4 w-4" />
+          New AI Agent
+        </Button>
       </div>
 
-      <Button
-        class="bg-gradient-to-r from-emerald-500 to-teal-400 hover:brightness-110 text-black font-bold text-xs gap-1.5 h-9 px-4 shadow-lg shadow-emerald-500/20 border-0"
-        @click="() => { const el = document.getElementById('agent-brief-input'); el?.focus() }"
-      >
-        <Plus class="h-4 w-4" />
-        New AI Agent
-      </Button>
-    </div>
-
-    <!-- Prompt-to-Agent Creator Card -->
-    <div class="rounded-2xl border border-emerald-500/25 bg-gradient-to-b from-[#0f141e] to-[#0b0d14] p-6 shadow-2xl space-y-4">
-      <div class="flex items-center justify-between gap-3 flex-wrap">
-        <div>
-          <h2 class="text-lg font-bold text-white flex items-center gap-2">
-            <Wand2 class="h-4 w-4 text-emerald-400" />
-            What should your agent do?
-          </h2>
-          <p class="text-xs text-slate-400 mt-0.5">
-            Describe your business in plain English — NexWhat will build the full Playbook, lead-extraction fields, guardrails, and visual flow automatically.
-          </p>
-        </div>
-        <div v-if="accounts.length > 0" class="flex items-center gap-2 text-xs">
-          <span class="text-slate-400">WhatsApp Line:</span>
-          <select
-            v-model="selectedAccount"
-            class="bg-black/40 border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500/50"
-          >
-            <option v-for="acc in accounts" :key="acc.id" :value="acc.name">{{ acc.name }}</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="relative">
-        <textarea
-          id="agent-brief-input"
-          v-model="promptInput"
-          rows="3"
-          placeholder="Example: I run a D2C toy brand. Answer product questions, recommend age-appropriate toys, collect customer name, phone, email, and delivery address. Hand over bulk orders or refund requests to a human."
-          class="w-full rounded-xl bg-black/50 border border-white/10 px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60 resize-none"
-          @keydown.ctrl.enter="createFromPrompt()"
-        />
-        <div class="mt-3 flex items-center justify-between gap-3 flex-wrap">
-          <span class="text-[11px] text-slate-500">Press Ctrl + Enter or click Build Agent</span>
-          <Button
-            :disabled="isGenerating || !promptInput.trim()"
-            class="bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs gap-1.5 px-5 h-9"
-            @click="createFromPrompt()"
-          >
-            <Loader2 v-if="isGenerating" class="h-4 w-4 animate-spin" />
-            <Sparkles v-else class="h-4 w-4" />
-            {{ isGenerating ? 'Building Playbook...' : 'Build Agent Playbook' }}
-          </Button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Active Agents List -->
-    <div v-if="agents.length > 0" class="space-y-3">
-      <div class="flex items-center justify-between">
-        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Your Agents</h3>
-      </div>
-
-      <div class="rounded-2xl border border-white/[0.08] bg-white/[0.02] divide-y divide-white/[0.06] overflow-hidden">
+      <div class="rounded-2xl border border-white/[0.08] bg-[#0d121d] light:bg-white light:border-slate-200 light:shadow-sm divide-y divide-white/[0.06] light:divide-slate-100 overflow-hidden">
         <div
           v-for="agent in agents"
           :key="agent.id"
-          class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-white/[0.03] transition-colors cursor-pointer"
+          class="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-white/[0.03] light:hover:bg-slate-50 transition-colors cursor-pointer"
           @click="router.push(`/agents/${agent.id}`)"
         >
           <div class="flex items-start gap-3.5 min-w-0">
@@ -252,49 +446,49 @@ onMounted(loadAgents)
               :class="[
                 'h-10 w-10 rounded-xl flex items-center justify-center shrink-0 border',
                 agent.status === 'live'
-                  ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
-                  : 'bg-white/[0.04] border-white/10 text-slate-400'
+                  ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400 light:bg-emerald-50 light:border-emerald-200 light:text-emerald-700'
+                  : 'bg-white/[0.04] border-white/10 text-slate-400 light:bg-slate-100 light:border-slate-200 light:text-slate-500'
               ]"
             >
               <Bot class="h-5 w-5" />
             </div>
             <div class="min-w-0">
               <div class="flex items-center gap-2 flex-wrap">
-                <span class="font-bold text-sm text-white truncate">{{ agent.name }}</span>
-                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/[0.05] text-slate-400">v{{ agent.version }}</span>
+                <span class="font-bold text-sm text-white light:text-slate-900 truncate">{{ agent.name }}</span>
+                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/[0.05] text-slate-400 light:bg-slate-100 light:text-slate-600">v{{ agent.version }}</span>
                 <span
                   v-if="agent.status === 'live'"
-                  class="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
+                  class="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 light:bg-emerald-50 light:text-emerald-700 light:border-emerald-200"
                 >
-                  <span class="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
                   Live
                 </span>
                 <span
                   v-else-if="agent.status === 'paused'"
-                  class="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30"
+                  class="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 light:bg-amber-50 light:text-amber-700 light:border-amber-200"
                 >
                   Paused
                 </span>
                 <span
                   v-else
-                  class="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-white/10 text-slate-400"
+                  class="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-white/10 text-slate-400 light:bg-slate-100 light:text-slate-600"
                 >
                   Draft
                 </span>
               </div>
-              <p class="text-xs text-slate-400 mt-0.5 line-clamp-1">{{ agent.goal || agent.description }}</p>
+              <p class="text-xs text-slate-400 light:text-slate-500 mt-0.5 line-clamp-1">{{ agent.goal || agent.description }}</p>
             </div>
           </div>
 
           <div class="flex items-center gap-4 shrink-0">
-            <div class="flex items-center gap-3 text-xs text-slate-400">
+            <div class="flex items-center gap-3 text-xs text-slate-400 light:text-slate-500">
               <span class="flex items-center gap-1" title="Conversations handled">
-                <MessageSquare class="h-3.5 w-3.5 text-slate-500" />
+                <MessageSquare class="h-3.5 w-3.5" />
                 {{ agent.chats_handled || 0 }}
               </span>
               <span
                 v-if="agent.needs_human_count > 0"
-                class="flex items-center gap-1 text-amber-400 font-semibold"
+                class="flex items-center gap-1 text-amber-500 font-semibold"
                 title="Needs human handover"
               >
                 <AlertCircle class="h-3.5 w-3.5" />
@@ -306,69 +500,26 @@ onMounted(loadAgents)
               <Button
                 variant="outline"
                 size="sm"
-                class="h-8 text-xs border-white/10 hover:bg-white/10"
+                class="h-9 text-xs"
                 @click="toggleAgentStatus(agent, $event)"
               >
-                <PauseCircle v-if="agent.status === 'live'" class="h-3.5 w-3.5 mr-1 text-amber-400" />
-                <CheckCircle2 v-else class="h-3.5 w-3.5 mr-1 text-emerald-400" />
+                <PauseCircle v-if="agent.status === 'live'" class="h-3.5 w-3.5 mr-1 text-amber-500" />
+                <CheckCircle2 v-else class="h-3.5 w-3.5 mr-1 text-emerald-600" />
                 {{ agent.status === 'live' ? 'Pause' : 'Go Live' }}
               </Button>
               <Button
                 variant="ghost"
                 size="icon"
-                class="h-8 w-8 text-slate-500 hover:text-rose-400"
+                class="h-9 w-9 text-slate-400 hover:text-rose-500"
                 @click="deleteAgent(agent, $event)"
               >
                 <Trash2 class="h-3.5 w-3.5" />
               </Button>
-              <ArrowRight class="h-4 w-4 text-slate-500" />
+              <ArrowRight class="h-4 w-4 text-slate-400" />
             </div>
           </div>
         </div>
       </div>
-    </div>
-
-    <!-- Start from a Job Templates -->
-    <div class="space-y-4">
-      <div>
-        <h3 class="text-sm font-bold text-white">Start from a job</h3>
-        <p class="text-xs text-slate-400">Pick one, customize in plain English, and go live in under 60 seconds.</p>
-      </div>
-
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        <div
-          v-for="tpl in jobTemplates"
-          :key="tpl.title"
-          class="rounded-2xl border border-white/[0.08] bg-white/[0.02] hover:border-emerald-500/40 p-4 flex flex-col justify-between gap-4 transition-all group"
-        >
-          <!-- Mini WhatsApp Preview Bubbles -->
-          <div class="space-y-2 rounded-xl bg-black/40 border border-white/[0.05] p-3 text-[11px]">
-            <div class="bg-white/[0.08] text-slate-200 px-2.5 py-1.5 rounded-lg rounded-tl-none max-w-[88%]">
-              {{ tpl.bubbleUser }}
-            </div>
-            <div class="bg-emerald-600/25 border border-emerald-500/20 text-emerald-100 px-2.5 py-1.5 rounded-lg rounded-tr-none max-w-[92%] ml-auto">
-              {{ tpl.bubbleAi }}
-            </div>
-          </div>
-
-          <div class="flex items-center justify-between gap-2 pt-1">
-            <div>
-              <div class="text-sm font-bold text-white">{{ tpl.title }}</div>
-              <div class="text-[11px] text-slate-400">{{ tpl.subtitle }}</div>
-            </div>
-            <Button
-              size="sm"
-              variant="outline"
-              :disabled="isGenerating"
-              class="h-8 text-xs border-white/10 group-hover:border-emerald-500/50 group-hover:text-emerald-300 gap-1"
-              @click="createFromPrompt(tpl.prompt)"
-            >
-              Use this
-              <ArrowRight class="h-3 w-3" />
-            </Button>
-          </div>
-        </div>
-      </div>
-    </div>
+    </template>
   </div>
 </template>
