@@ -449,8 +449,8 @@ const previewGraph = computed<ChatFlowGraph | null>(() => {
   return toGraphPayload()
 })
 
-// AI Workflow Builder Agent state
-const showAIFlowBar = ref(false)
+// AI Workflow Builder Agent state (visible by default so users can build flows in plain language)
+const showAIFlowBar = ref(true)
 const aiFlowPrompt = ref('')
 const isGeneratingFlow = ref(false)
 
@@ -463,16 +463,18 @@ async function generateFlowWithAI() {
     const data = res.data?.data || res.data
     if (data?.graph?.nodes?.length) {
       loadGraph(data.graph as ChatFlowGraph)
-      if (data.name && (!flowName.value || flowName.value === 'New Flow')) {
-        flowName.value = data.name
+      if (data.name && (!name.value || name.value === 'New Flow')) {
+        name.value = data.name
       }
-      if (data.description && !flowDescription.value) {
-        flowDescription.value = data.description
+      if (data.description && !description.value) {
+        description.value = data.description
       }
-      hasChanges.value = true
+      if (Array.isArray(data.trigger_keywords) && data.trigger_keywords.length && !triggerKeywords.value) {
+        triggerKeywords.value = data.trigger_keywords.join(', ')
+      }
+      hasUnsavedChanges.value = true
       aiFlowPrompt.value = ''
-      showAIFlowBar.value = false
-      toast.success('AI Workflow generated on canvas! Review and click Save.')
+      toast.success('AI Workflow generated on canvas! Review and click Save Flow.')
     } else {
       toast.error('AI could not generate workflow nodes. Try a more detailed description.')
     }
@@ -771,11 +773,11 @@ onMounted(async () => {
       <Button
         variant="outline"
         size="sm"
-        class="h-7 text-xs gap-1.5 shrink-0 border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+        class="h-8 text-xs font-semibold gap-1.5 shrink-0 border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20 light:bg-emerald-50 light:border-emerald-300 light:text-[#0A4740] light:hover:bg-emerald-100"
         @click="showAIFlowBar = !showAIFlowBar"
       >
-        <Sparkles class="w-3.5 h-3.5 text-emerald-400" />
-        AI Build Flow
+        <Wand2 class="w-3.5 h-3.5" />
+        AI Workflow Assistant
       </Button>
       <span class="text-xs text-muted-foreground shrink-0 ml-1">Add node:</span>
       <Button
@@ -792,27 +794,27 @@ onMounted(async () => {
       </Button>
     </div>
 
-    <!-- AI Workflow Architect Bar (Prompt -> Full Visual Flow + 1-click quick templates) -->
+    <!-- AI Workflow Assistant Bar (Plain language -> Full Visual Workflow on Canvas) -->
     <div
       v-if="showAIFlowBar"
-      class="px-4 py-2.5 border-b border-emerald-500/25 bg-emerald-950/20 space-y-2 shrink-0"
+      class="px-4 py-3 border-b border-emerald-500/25 light:border-emerald-200 bg-emerald-950/20 light:bg-emerald-50/60 space-y-2 shrink-0"
     >
       <div class="flex items-center gap-2.5">
-        <Wand2 class="w-4 h-4 text-emerald-400 shrink-0" />
+        <Wand2 class="w-4 h-4 text-emerald-500 shrink-0" />
         <Input
           v-model="aiFlowPrompt"
-          placeholder="Describe the workflow you want (e.g. 'Lead capture for a real estate project: ask 2BHK/3BHK, budget, book site visit, or transfer to sales')..."
-          class="h-8 text-xs flex-1 bg-background/80 border-emerald-500/30"
+          placeholder="Describe the workflow in plain language (e.g. 'Welcome users with Services, Pricing, and Talk to Agent buttons, collect name & phone, and transfer discount requests')..."
+          class="h-9 text-xs flex-1 bg-background/80 light:bg-white border-emerald-500/30 light:border-emerald-300"
           @keydown.enter.prevent="generateFlowWithAI"
         />
         <Button
           size="sm"
           :disabled="isGeneratingFlow || !aiFlowPrompt.trim()"
-          class="h-8 text-xs bg-emerald-500 hover:bg-emerald-400 text-black font-bold gap-1.5 shrink-0"
+          class="h-9 px-4 text-xs bg-[#0A4740] hover:bg-[#0d5a51] text-white font-semibold gap-1.5 shrink-0"
           @click="generateFlowWithAI"
         >
           <Loader2 v-if="isGeneratingFlow" class="w-3.5 h-3.5 animate-spin" />
-          <Sparkles v-else class="w-3.5 h-3.5" />
+          <Wand2 v-else class="w-3.5 h-3.5" />
           {{ isGeneratingFlow ? 'Building...' : 'Generate Workflow' }}
         </Button>
       </div>

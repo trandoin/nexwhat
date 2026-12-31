@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { agentsService, accountsService, chatbotService } from '@/services/api'
+import { agentsService, accountsService, knowledgeRagService, type KnowledgeDocumentItem } from '@/services/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { toast } from 'vue-sonner'
@@ -39,7 +39,8 @@ const isConvertingFlow = ref(false)
 
 const agent = ref<any>(null)
 const accounts = ref<Array<{ id: string; name: string }>>([])
-const knowledgeList = ref<Array<{ id: string; name: string; description?: string }>>([])
+const ragDocuments = ref<KnowledgeDocumentItem[]>([])
+const ragTotalChunks = ref(0)
 const activeTab = ref<'for' | 'steps' | 'finds' | 'knows' | 'limits' | 'talks'>('steps')
 const showManualEditor = ref(false)
 const rightTab = ref<'chat' | 'flow'>('chat')
@@ -82,10 +83,10 @@ const quickChangeChips = [
 async function loadStudioData() {
   isLoading.value = true
   try {
-    const [agentRes, accRes, ctxRes] = await Promise.allSettled([
+    const [agentRes, accRes, kbRes] = await Promise.allSettled([
       agentsService.get(agentId.value),
       accountsService.list(),
-      chatbotService.listAIContexts()
+      knowledgeRagService.list()
     ])
     if (agentRes.status === 'fulfilled') {
       agent.value = agentRes.value.data?.data || agentRes.value.data
@@ -98,9 +99,10 @@ async function loadStudioData() {
       const list = accRes.value.data?.data?.accounts || accRes.value.data?.accounts || accRes.value.data?.data || []
       if (Array.isArray(list)) accounts.value = list
     }
-    if (ctxRes.status === 'fulfilled') {
-      const list = ctxRes.value.data?.data?.contexts || ctxRes.value.data?.contexts || []
-      if (Array.isArray(list)) knowledgeList.value = list
+    if (kbRes.status === 'fulfilled') {
+      const payload = (kbRes.value.data as any)?.data || kbRes.value.data
+      ragDocuments.value = payload?.documents || []
+      ragTotalChunks.value = payload?.total_chunks || 0
     }
   } finally {
     isLoading.value = false
@@ -539,119 +541,130 @@ onMounted(loadStudioData)
                   <Trash2 class="h-3.5 w-3.5" />
                 </Button>
               </div>
-              <Input v-model="step.title" class="h-8 text-xs bg-black/30 border-white/10 text-white font-medium" />
+              <Input v-model="step.title" class="h-9 text-xs bg-black/30 border-white/10 text-white light:bg-white light:border-slate-300 light:text-slate-900 font-medium" />
             </div>
           </div>
 
           <!-- FINDS OUT -->
           <div v-else-if="activeTab === 'finds'" class="space-y-3">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">What it finds out (Structured Lead Extraction)</span>
-              <Button variant="ghost" size="sm" class="h-7 text-xs text-emerald-400 gap-1" @click="addField">
+              <span class="text-xs font-semibold text-slate-400 light:text-slate-600 uppercase tracking-wider">What it finds out (Structured Lead Extraction)</span>
+              <Button variant="ghost" size="sm" class="h-8 text-xs text-emerald-400 light:text-[#0A4740] gap-1" @click="addField">
                 <Plus class="h-3.5 w-3.5" /> Add Field
               </Button>
             </div>
             <div
               v-for="(field, idx) in playbook.fields_to_extract"
               :key="idx"
-              class="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3.5 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center"
+              class="rounded-xl border border-white/[0.08] bg-white/[0.02] light:bg-white light:border-slate-200 p-3.5 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center"
             >
-              <Input v-model="field.label" placeholder="Label (e.g. Email)" class="sm:col-span-4 h-8 text-xs bg-black/40 border-white/10" />
-              <select v-model="field.type" class="sm:col-span-2 h-8 rounded-md bg-black/50 border border-white/10 px-2 text-xs text-slate-200">
+              <Input v-model="field.label" placeholder="Label (e.g. Email)" class="sm:col-span-4 h-9 text-xs" />
+              <select v-model="field.type" class="sm:col-span-2 h-9 rounded-lg bg-black/50 border border-white/10 light:bg-slate-50 light:border-slate-300 px-2 text-xs text-slate-200 light:text-slate-800">
                 <option value="text">Text</option>
                 <option value="phone">Phone</option>
                 <option value="email">Email</option>
                 <option value="number">Number</option>
                 <option value="date">Date</option>
               </select>
-              <Input v-model="field.prompt_hint" placeholder="How to ask naturally" class="sm:col-span-5 h-8 text-xs bg-black/40 border-white/10" />
-              <Button variant="ghost" size="icon" class="sm:col-span-1 h-8 w-8 text-slate-500 hover:text-rose-400" @click="removeField(idx)">
+              <Input v-model="field.prompt_hint" placeholder="How to ask naturally" class="sm:col-span-5 h-9 text-xs" />
+              <Button variant="ghost" size="icon" class="sm:col-span-1 h-8 w-8 text-slate-500 hover:text-rose-500" @click="removeField(idx)">
                 <Trash2 class="h-3.5 w-3.5" />
               </Button>
             </div>
           </div>
 
           <!-- KNOWS -->
-          <div v-else-if="activeTab === 'knows'" class="space-y-3">
-            <div class="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-between gap-3">
+          <div v-else-if="activeTab === 'knows'" class="space-y-4">
+            <div class="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 light:bg-emerald-50 light:border-emerald-200 flex items-center justify-between gap-3">
               <div>
-                <div class="text-xs font-bold text-emerald-300">Per-Business Vector RAG (PDFs, Docs &amp; URLs)</div>
-                <div class="text-[11px] text-slate-300 mt-0.5">
-                  Upload PDF brochures, price lists, or website URLs — this agent automatically searches them on every WhatsApp reply.
+                <div class="text-xs font-bold text-emerald-300 light:text-[#0A4740]">Business Knowledge Base (Vector RAG — Auto-Linked)</div>
+                <div class="text-xs text-slate-300 light:text-slate-600 mt-0.5">
+                  All websites, PDFs, and FAQs in your Business Knowledge Base are automatically searched by this agent on every WhatsApp reply.
                 </div>
               </div>
               <RouterLink
                 to="/knowledge-base"
-                class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-bold shrink-0 transition"
+                class="px-3.5 py-2 rounded-xl bg-[#0A4740] hover:bg-[#0d5a51] text-white text-xs font-semibold shrink-0 transition"
               >
-                Upload PDFs
+                Manage Knowledge
               </RouterLink>
             </div>
-            <div class="flex items-center justify-between pt-1">
-              <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Attached AI Contexts</span>
-              <RouterLink to="/chatbot/ai" class="text-xs text-emerald-400 hover:underline flex items-center gap-1">
-                <BookOpen class="h-3.5 w-3.5" /> Manage AI Contexts
-              </RouterLink>
+
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-400 light:text-slate-600 uppercase tracking-wider">
+                Active Knowledge Sources ({{ ragDocuments.length }} • {{ ragTotalChunks }} chunks)
+              </span>
             </div>
-            <div v-if="knowledgeList.length === 0" class="rounded-xl border border-dashed border-white/10 p-6 text-center text-xs text-slate-400">
-              No Knowledge Library items yet. Create one in Chatbot → AI Contexts to attach product catalogs, FAQs, or policies.
+
+            <div
+              v-if="ragDocuments.length === 0"
+              class="rounded-2xl border border-dashed border-white/10 light:border-slate-300 bg-white/[0.02] light:bg-white p-6 text-center text-xs text-slate-400 light:text-slate-500"
+            >
+              No websites or PDFs indexed yet. Click <strong>Manage Knowledge</strong> above to crawl your website or upload brochures.
             </div>
-            <div v-else class="space-y-2">
-              <label
-                v-for="item in knowledgeList"
-                :key="item.id"
-                class="flex items-center justify-between p-3 rounded-xl border border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.04] cursor-pointer"
+            <div v-else class="space-y-2.5">
+              <div
+                v-for="doc in ragDocuments"
+                :key="doc.id"
+                class="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-white/[0.08] bg-white/[0.02] light:bg-white light:border-slate-200"
               >
-                <div>
-                  <div class="text-xs font-bold text-white">{{ item.name }}</div>
-                  <div class="text-[11px] text-slate-400">{{ item.description || 'AI Knowledge Context' }}</div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <BookOpen class="h-4 w-4 text-emerald-500 shrink-0" />
+                    <span class="text-xs font-semibold text-white light:text-slate-900 truncate">{{ doc.title }}</span>
+                    <span class="px-2 py-0.5 rounded text-[10px] font-semibold uppercase bg-white/[0.06] text-slate-300 light:bg-slate-100 light:text-slate-700">
+                      {{ doc.source_type }}
+                    </span>
+                  </div>
+                  <div class="text-[11px] text-slate-400 light:text-slate-500 mt-0.5 truncate">
+                    {{ doc.source_url || doc.file_name || 'Business Knowledge Note' }}
+                  </div>
                 </div>
-                <input
-                  type="checkbox"
-                  :checked="(agent.knowledge_ids || []).includes(item.id)"
-                  class="accent-emerald-500 h-4 w-4"
-                  @change="toggleKnowledge(item.id)"
-                />
-              </label>
+                <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 light:bg-emerald-50 light:text-emerald-700 border border-emerald-500/25 light:border-emerald-200 shrink-0">
+                  {{ doc.chunk_count }} chunks active
+                </span>
+              </div>
             </div>
           </div>
 
           <!-- LIMITS -->
           <div v-else-if="activeTab === 'limits'" class="space-y-3">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Strict Guardrails & Limits</span>
-              <Button variant="ghost" size="sm" class="h-7 text-xs text-emerald-400 gap-1" @click="addLimit">
+              <span class="text-xs font-semibold text-slate-400 light:text-slate-600 uppercase tracking-wider">Strict Guardrails &amp; Limits</span>
+              <Button variant="ghost" size="sm" class="h-8 text-xs text-emerald-400 light:text-[#0A4740] gap-1" @click="addLimit">
                 <Plus class="h-3.5 w-3.5" /> Add Limit
               </Button>
             </div>
             <div
               v-for="(_, idx) in playbook.limits"
               :key="idx"
-              class="flex items-center gap-2 rounded-xl border border-rose-500/20 bg-rose-500/[0.04] p-2.5"
+              class="flex items-center gap-2 rounded-xl border border-rose-500/25 bg-rose-500/[0.04] light:bg-rose-50/70 light:border-rose-200 p-2.5"
             >
-              <ShieldAlert class="h-4 w-4 text-rose-400 shrink-0" />
-              <Input v-model="playbook.limits[idx]" class="h-8 text-xs bg-transparent border-0 focus-visible:ring-0 text-slate-200" />
-              <Button variant="ghost" size="icon" class="h-7 w-7 text-slate-500 hover:text-rose-400" @click="removeLimit(idx)">
+              <ShieldAlert class="h-4 w-4 text-rose-500 shrink-0" />
+              <Input v-model="playbook.limits[idx]" class="h-9 text-xs bg-transparent border-0 focus-visible:ring-0 text-slate-200 light:text-slate-900" />
+              <Button variant="ghost" size="icon" class="h-7 w-7 text-slate-500 hover:text-rose-500" @click="removeLimit(idx)">
                 <Trash2 class="h-3.5 w-3.5" />
               </Button>
             </div>
           </div>
 
           <!-- TALKS -->
-          <div v-else-if="activeTab === 'talks'" class="space-y-5">
-            <div class="flex items-center justify-between p-4 rounded-xl border border-white/[0.08] bg-white/[0.02]">
+          <div v-else-if="activeTab === 'talks'" class="space-y-4">
+            <div class="flex items-center justify-between p-4 rounded-2xl border border-white/[0.08] bg-white/[0.02] light:bg-white light:border-slate-200">
               <div>
-                <div class="text-xs font-bold text-white">Tone</div>
-                <div class="text-[11px] text-slate-400">How friendly or formal the agent sounds</div>
+                <div class="text-sm font-semibold text-white light:text-slate-900">Tone</div>
+                <div class="text-xs text-slate-400 light:text-slate-500">How friendly or formal the agent sounds</div>
               </div>
-              <div class="inline-flex rounded-lg bg-black/50 p-1 border border-white/10">
+              <div class="inline-flex rounded-xl bg-black/50 light:bg-slate-100 p-1 border border-white/10 light:border-slate-200">
                 <button
                   v-for="t in ['formal', 'warm', 'casual']"
                   :key="t"
                   @click="playbook.tone = t"
                   :class="[
-                    'px-3 py-1 rounded-md text-xs font-semibold capitalize transition-colors',
-                    playbook.tone === t ? 'bg-emerald-500 text-black' : 'text-slate-400 hover:text-white'
+                    'px-3.5 py-1.5 rounded-lg text-xs font-semibold capitalize transition-colors',
+                    playbook.tone === t
+                      ? 'bg-[#0A4740] text-white shadow-xs'
+                      : 'text-slate-400 hover:text-white light:text-slate-600 light:hover:text-slate-900'
                   ]"
                 >
                   {{ t }}
@@ -659,19 +672,21 @@ onMounted(loadStudioData)
               </div>
             </div>
 
-            <div class="flex items-center justify-between p-4 rounded-xl border border-white/[0.08] bg-white/[0.02]">
+            <div class="flex items-center justify-between p-4 rounded-2xl border border-white/[0.08] bg-white/[0.02] light:bg-white light:border-slate-200">
               <div>
-                <div class="text-xs font-bold text-white">Reply Length</div>
-                <div class="text-[11px] text-slate-400">How much detail the agent sends per message</div>
+                <div class="text-sm font-semibold text-white light:text-slate-900">Reply Length</div>
+                <div class="text-xs text-slate-400 light:text-slate-500">How much detail the agent sends per message</div>
               </div>
-              <div class="inline-flex rounded-lg bg-black/50 p-1 border border-white/10">
+              <div class="inline-flex rounded-xl bg-black/50 light:bg-slate-100 p-1 border border-white/10 light:border-slate-200">
                 <button
                   v-for="l in ['short', 'balanced', 'detailed']"
                   :key="l"
                   @click="playbook.reply_length = l"
                   :class="[
-                    'px-3 py-1 rounded-md text-xs font-semibold capitalize transition-colors',
-                    playbook.reply_length === l ? 'bg-emerald-500 text-black' : 'text-slate-400 hover:text-white'
+                    'px-3.5 py-1.5 rounded-lg text-xs font-semibold capitalize transition-colors',
+                    playbook.reply_length === l
+                      ? 'bg-[#0A4740] text-white shadow-xs'
+                      : 'text-slate-400 hover:text-white light:text-slate-600 light:hover:text-slate-900'
                   ]"
                 >
                   {{ l }}
