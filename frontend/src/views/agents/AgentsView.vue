@@ -43,7 +43,7 @@ const showSetupForm = ref(false)
 // Clean "Set up your AI Agent" form fields
 const agentDescription = ref('')
 const websiteUrl = ref('')
-const businessType = ref('E-commerce')
+const businessType = ref('Service Business')
 const specialInstructions = ref('')
 const agentName = ref('')
 const greetingMessage = ref('')
@@ -54,40 +54,98 @@ let speechRec: any = null
 
 const businessTypes = [
   {
+    value: 'Service Business',
+    hint: 'Your agent explains services & packages, collects client requirements, and books discovery calls.',
+    defaultName: 'Service Business Assistant',
+    defaultGreeting: 'Hi! Thanks for reaching out. Tell me what service you are looking for and I will help you with details or book a quick call.',
+    defaultDescription: 'Explain our services, pricing packages, and process clearly. Collect the client name, phone/email, business requirement, and preferred callback slot. Hand over custom enterprise quotes or urgent support requests to our team.'
+  },
+  {
     value: 'E-commerce',
-    hint: 'Your agent can recommend products, answer order queries, and qualify buyers.'
+    hint: 'Your agent can recommend products, answer order queries, and qualify buyers.',
+    defaultName: 'D2C Store & Order Assistant',
+    defaultGreeting: 'Hey! Welcome to our store. Tell me what product you are looking for and I will help you pick the best option.',
+    defaultDescription: 'Assist customers with product inquiries, recommend options, share shipping & COD details, and collect customer name, phone, delivery pincode, and product interest. Hand over bulk orders or refunds to a human.'
   },
   {
     value: 'Real Estate',
-    hint: 'Your agent can answer property questions, qualify budget, and book site visits.'
+    hint: 'Your agent can answer property questions, qualify budget, and book site visits.',
+    defaultName: 'Real Estate Enquiry Assistant',
+    defaultGreeting: 'Hi! Looking for a 2BHK, 3BHK, or commercial property? Share your preferred location and budget.',
+    defaultDescription: 'Answer property enquiries, find out flat size (2BHK/3BHK), budget, and timeline, then book a site visit. Hand over special discount negotiations to our sales team.'
   },
   {
     value: 'Clinic & Healthcare',
-    hint: 'Your agent can share timings & fees and book patient appointments.'
+    hint: 'Your agent can share timings & fees and book patient appointments.',
+    defaultName: 'Clinic Appointment Assistant',
+    defaultGreeting: 'Hello! Welcome to our clinic. Would you like to book an appointment or check consultation timings?',
+    defaultDescription: 'Handle appointment requests, share doctor timings and consultation fees, collect patient name, mobile number, and preferred slot. Hand over urgent medical queries to the receptionist.'
   },
   {
     value: 'Coaching & EdTech',
-    hint: 'Your agent can share course details, fees, and register students for demo classes.'
+    hint: 'Your agent can share course details, fees, and register students for demo classes.',
+    defaultName: 'Admissions & Coaching Counsellor',
+    defaultGreeting: 'Hi! Looking for course details, batch timings, or a free demo class? Tell me which course you are interested in.',
+    defaultDescription: 'Answer course, batch timing, and fee questions, collect student name, course interest, and phone number, and book a free demo class.'
   },
   {
-    value: 'Salon & Services',
-    hint: 'Your agent can share service menus, prices, and book appointment slots.'
+    value: 'Salon & Home Services',
+    hint: 'Your agent can share service menus, prices, and book appointment slots.',
+    defaultName: 'Booking & Service Assistant',
+    defaultGreeting: 'Hi! Need to book a service or check our menu & prices? Tell me what you are looking for.',
+    defaultDescription: 'Share service options and prices, collect customer name, address or branch preference, phone number, and preferred time slot to confirm bookings.'
   },
   {
     value: 'Logistics & Courier',
-    hint: 'Your agent can handle pickup bookings, tracking queries, and support handovers.'
+    hint: 'Your agent can handle pickup bookings, tracking queries, and support handovers.',
+    defaultName: 'Logistics & Tracking Assistant',
+    defaultGreeting: 'Hi! Need to track a shipment or book a pickup? Share your AWB/order number or pickup city.',
+    defaultDescription: 'Handle shipment tracking enquiries, pickup bookings, and delivery updates. Collect AWB/order number, customer name, and phone. Escalate damaged or lost parcel complaints to support.'
   },
   {
     value: 'General Business',
-    hint: 'Your agent answers customer FAQs, captures leads, and hands over complex queries.'
+    hint: 'Your agent answers customer FAQs, captures leads, and hands over complex queries.',
+    defaultName: 'WhatsApp Business Assistant',
+    defaultGreeting: 'Hi! Welcome. How can I help you today?',
+    defaultDescription: 'Answer customer enquiries clearly using our Knowledge Base, collect customer name, phone number, and requirement, and hand over complex queries to a team member.'
   }
 ]
 
-const currentBusinessHint = computed(() => {
-  return businessTypes.find(b => b.value === businessType.value)?.hint || ''
+const currentBusinessMeta = computed(() => {
+  return businessTypes.find(b => b.value === businessType.value) || businessTypes[0]
 })
 
+const currentBusinessHint = computed(() => currentBusinessMeta.value.hint)
+
+function openNewAgentForm() {
+  agentDescription.value = ''
+  websiteUrl.value = ''
+  businessType.value = 'Service Business'
+  specialInstructions.value = ''
+  agentName.value = ''
+  greetingMessage.value = ''
+  showSetupForm.value = true
+}
+
+function autoFillForCategory() {
+  const meta = currentBusinessMeta.value
+  agentDescription.value = meta.defaultDescription
+  if (!agentName.value.trim()) agentName.value = meta.defaultName
+  if (!greetingMessage.value.trim()) greetingMessage.value = meta.defaultGreeting
+  toast.success(`Drafted editable setup for ${meta.value}`)
+}
+
 const jobTemplates = [
+  {
+    title: 'Service Business',
+    businessType: 'Service Business',
+    agentName: 'Service Business Assistant',
+    subtitle: 'Agencies, consulting & B2B calls',
+    bubbleUser: 'Website aur WhatsApp automation ka package kya hai?',
+    bubbleAi: 'Hamare packages ₹15,000 se start hote hain. Kya main kal 11 AM ek quick discovery call book kar doon?',
+    greeting: 'Hi! Thanks for reaching out. Tell me what service you are looking for and I will share details or book a quick call.',
+    prompt: 'Explain our services, pricing packages, and process clearly. Collect the client name, phone/email, business requirement, and preferred callback slot. Hand over custom enterprise quotes or urgent support requests to our team.'
+  },
   {
     title: 'Real Estate',
     businessType: 'Real Estate',
@@ -332,180 +390,184 @@ onMounted(loadAgents)
 </script>
 
 <template>
-  <div class="min-h-full bg-[#080c14] light:bg-[#f5f8fa] text-slate-100 light:text-slate-900 px-4 sm:px-8 py-6 max-w-6xl mx-auto space-y-6">
-    <!-- Centered Clean "Set up your AI Agent" Card (AiSensy-inspired zero-friction setup) -->
-    <div v-if="showSetupForm" class="py-2 sm:py-6">
-      <div class="max-w-[560px] mx-auto">
-        <button
-          v-if="agents.length > 0"
-          type="button"
-          class="mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-white light:text-slate-500 light:hover:text-slate-900 transition"
+  <div class="min-h-full bg-[#080c14] light:bg-[#f5f8fa] text-slate-100 light:text-slate-900 flex flex-col">
+    <!-- Consistent Full-Width Top Header -->
+    <header class="shrink-0 border-b border-white/[0.08] light:border-slate-200 bg-[#0d121d]/95 light:bg-white px-6 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="h-9 w-9 rounded-xl bg-[#0A4740] text-emerald-300 flex items-center justify-center shrink-0">
+          <Bot class="h-5 w-5" />
+        </div>
+        <div>
+          <h1 class="text-lg font-bold tracking-tight text-white light:text-slate-900">
+            {{ showSetupForm ? 'Set up your AI Agent' : 'AI Agents' }}
+          </h1>
+          <p class="text-xs text-slate-400 light:text-slate-500">
+            {{ showSetupForm ? 'Pick your business category and let NexWhat draft your agent automatically' : `${agents.length} total • ${agents.filter(a => a.status === 'live').length} live on WhatsApp` }}
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <Button
+          v-if="showSetupForm && agents.length > 0"
+          variant="outline"
+          class="h-10 px-4 rounded-xl text-xs gap-1.5"
           @click="showSetupForm = false"
         >
-          <ArrowLeft class="h-3.5 w-3.5" />
-          Back to Your Agents
-        </button>
-
-        <form
-          class="rounded-2xl border border-white/[0.08] bg-[#0d121d] light:bg-white light:border-slate-200 light:shadow-lg p-6 sm:p-7 space-y-5"
-          @submit.prevent="createAgent"
-        >
-          <!-- Card Header -->
-          <div class="flex items-center gap-3">
-            <div class="h-9 w-9 rounded-xl bg-[#0A4740] text-emerald-300 flex items-center justify-center shrink-0">
-              <Bot class="h-5 w-5" />
-            </div>
-            <h1 class="text-lg font-bold text-white light:text-[#0A4740] tracking-tight">
-              Set up your AI Agent
-            </h1>
-          </div>
-
-          <!-- 1. Describe your agent + Hold to talk -->
-          <div class="space-y-1.5">
-            <div class="flex items-center justify-between gap-2">
-              <label class="text-xs font-semibold text-slate-200 light:text-slate-800">
-                Describe your agent
-              </label>
-              <button
-                type="button"
-                @mousedown="startVoiceInput"
-                @mouseup="stopVoiceInput"
-                @mouseleave="stopVoiceInput"
-                @click.prevent="isListening ? stopVoiceInput() : startVoiceInput()"
-                :class="[
-                  'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition',
-                  isListening
-                    ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40'
-                    : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 light:bg-emerald-50 light:text-[#0A4740] light:border-emerald-200 hover:brightness-95'
-                ]"
-              >
-                <MicOff v-if="isListening" class="h-3.5 w-3.5" />
-                <Mic v-else class="h-3.5 w-3.5" />
-                {{ isListening ? 'Listening...' : 'Hold to talk' }}
-              </button>
-            </div>
-            <textarea
-              v-model="agentDescription"
-              rows="4"
-              placeholder="e.g. We're Glow Studio, a salon in Pune for haircuts, colour and bridal makeup. The agent should answer prices, book appointments, and hand bridal enquiries to our team. Keep replies short and friendly."
-              class="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 light:bg-white light:border-slate-300 light:text-slate-900 light:placeholder:text-slate-400 resize-none"
-            />
-            <p class="text-[11px] text-slate-400 light:text-slate-500">
-              What you sell, who you serve, and what the agent should do. Without a website, this becomes its first knowledge page.
-            </p>
-          </div>
-
-          <!-- 2. Website -->
-          <div class="space-y-1.5">
-            <label class="block text-xs font-semibold text-slate-200 light:text-slate-800">
-              Website <span class="text-slate-400 font-normal">(recommended)</span>
-            </label>
-            <input
-              v-model="websiteUrl"
-              type="url"
-              placeholder="https://yourstore.com"
-              class="w-full h-10 rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 light:bg-white light:border-slate-300 light:text-slate-900 light:placeholder:text-slate-400"
-            />
-            <p class="text-[11px] text-slate-400 light:text-slate-500">
-              We'll automatically crawl this to build your agent's knowledge.
-            </p>
-          </div>
-
-          <!-- 3. Business type -->
-          <div class="space-y-1.5">
-            <label class="block text-xs font-semibold text-slate-200 light:text-slate-800">
-              Business type
-            </label>
-            <select
-              v-model="businessType"
-              class="w-full h-10 rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 light:bg-white light:border-slate-300 light:text-slate-900"
-            >
-              <option v-for="bt in businessTypes" :key="bt.value" :value="bt.value">
-                {{ bt.value }}
-              </option>
-            </select>
-            <p class="text-[11px] text-slate-400 light:text-slate-500">
-              {{ currentBusinessHint }}
-            </p>
-          </div>
-
-          <!-- 4. Anything special it should know? -->
-          <div class="space-y-1.5">
-            <label class="block text-xs font-semibold text-slate-200 light:text-slate-800">
-              Anything special it should know?
-            </label>
-            <textarea
-              v-model="specialInstructions"
-              rows="3"
-              placeholder="Optional instructions — e.g. Never promise same-day delivery. Always mention the festive 15% off above ₹1,000."
-              class="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 light:bg-white light:border-slate-300 light:text-slate-900 light:placeholder:text-slate-400 resize-none"
-            />
-          </div>
-
-          <!-- 5. Agent / business name -->
-          <div class="space-y-1.5">
-            <label class="block text-xs font-semibold text-slate-200 light:text-slate-800">
-              Agent / business name
-            </label>
-            <input
-              v-model="agentName"
-              type="text"
-              placeholder="How the agent introduces itself"
-              class="w-full h-10 rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 light:bg-white light:border-slate-300 light:text-slate-900 light:placeholder:text-slate-400"
-            />
-          </div>
-
-          <!-- 6. Greeting message -->
-          <div class="space-y-1.5">
-            <label class="block text-xs font-semibold text-slate-200 light:text-slate-800">
-              Greeting message
-            </label>
-            <input
-              v-model="greetingMessage"
-              type="text"
-              placeholder="Sent word-for-word as the first message (optional)"
-              class="w-full h-10 rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 light:bg-white light:border-slate-300 light:text-slate-900 light:placeholder:text-slate-400"
-            />
-          </div>
-
-          <!-- Footer Action -->
-          <div class="pt-3 border-t border-white/[0.08] light:border-slate-100 flex items-center justify-end">
-            <Button
-              type="submit"
-              :disabled="isGenerating || (!agentDescription.trim() && !websiteUrl.trim())"
-              class="h-10 px-6 rounded-xl bg-[#0A4740] hover:bg-[#0d5a51] text-white font-semibold text-sm gap-2 shadow-sm disabled:opacity-50"
-            >
-              <Loader2 v-if="isGenerating" class="h-4 w-4 animate-spin" />
-              {{ isGenerating ? 'Creating agent...' : 'Create agent' }}
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>
-
-    <!-- Existing Agents List View -->
-    <template v-else>
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div class="flex items-center gap-3">
-          <div class="h-10 w-10 rounded-xl bg-[#0A4740] text-emerald-300 flex items-center justify-center shrink-0">
-            <Bot class="h-5 w-5" />
-          </div>
-          <div>
-            <h1 class="text-xl font-bold tracking-tight text-white light:text-slate-900">AI Agents</h1>
-            <p class="text-xs text-slate-400 light:text-slate-500">
-              {{ agents.length }} total • {{ agents.filter(a => a.status === 'live').length }} live on WhatsApp
-            </p>
-          </div>
-        </div>
-
+          <ArrowLeft class="h-4 w-4" />
+          Back to Agents
+        </Button>
         <Button
-          class="h-10 px-5 rounded-xl bg-[#0A4740] hover:bg-[#0d5a51] text-white font-semibold text-xs gap-1.5"
-          @click="showSetupForm = true"
+          v-else-if="!showSetupForm"
+          class="h-10 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs gap-1.5 shadow-sm"
+          @click="openNewAgentForm"
         >
           <Plus class="h-4 w-4" />
           New AI Agent
         </Button>
       </div>
+    </header>
+
+    <div class="flex-1 px-4 sm:px-8 py-6 max-w-6xl w-full mx-auto space-y-6">
+      <!-- Centered Clean "Set up your AI Agent" Card -->
+      <div v-if="showSetupForm" class="py-1 sm:py-4">
+        <div class="max-w-[580px] mx-auto">
+          <form
+            class="rounded-2xl border border-white/[0.08] bg-[#0d121d] light:bg-white light:border-slate-200 light:shadow-lg p-6 sm:p-7 space-y-5"
+            @submit.prevent="createAgent"
+          >
+            <!-- 1. Business Category FIRST (at the top) -->
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <label class="text-xs font-semibold text-slate-200 light:text-slate-800">
+                  Business category
+                </label>
+                <button
+                  type="button"
+                  @click="autoFillForCategory"
+                  class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 light:bg-emerald-50 light:text-[#0A4740] light:border-emerald-300 hover:brightness-95 transition"
+                >
+                  Auto-draft with AI
+                </button>
+              </div>
+              <select
+                v-model="businessType"
+                class="w-full h-10 rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 light:bg-white light:border-slate-300 light:text-slate-900"
+              >
+                <option v-for="bt in businessTypes" :key="bt.value" :value="bt.value">
+                  {{ bt.value }}
+                </option>
+              </select>
+              <p class="text-[11px] text-slate-400 light:text-slate-500">
+                {{ currentBusinessHint }}
+              </p>
+            </div>
+
+            <!-- 2. Describe your agent + Hold to talk -->
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <label class="text-xs font-semibold text-slate-200 light:text-slate-800">
+                  Describe your agent
+                </label>
+                <button
+                  type="button"
+                  @mousedown="startVoiceInput"
+                  @mouseup="stopVoiceInput"
+                  @mouseleave="stopVoiceInput"
+                  @click.prevent="isListening ? stopVoiceInput() : startVoiceInput()"
+                  :class="[
+                    'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition',
+                    isListening
+                      ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40'
+                      : 'bg-white/[0.05] text-slate-300 border border-white/10 light:bg-slate-100 light:text-slate-700 light:border-slate-200 hover:brightness-95'
+                  ]"
+                >
+                  <MicOff v-if="isListening" class="h-3.5 w-3.5" />
+                  <Mic v-else class="h-3.5 w-3.5" />
+                  {{ isListening ? 'Listening...' : 'Hold to talk' }}
+                </button>
+              </div>
+              <textarea
+                v-model="agentDescription"
+                rows="4"
+                placeholder="Tell us what you sell, who you serve, and what your agent should do — or click 'Auto-draft with AI' above and edit."
+                class="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 light:bg-white light:border-slate-300 light:text-slate-900 light:placeholder:text-slate-400 resize-none"
+              />
+            </div>
+
+            <!-- 3. Website -->
+            <div class="space-y-1.5">
+              <label class="block text-xs font-semibold text-slate-200 light:text-slate-800">
+                Website <span class="text-slate-400 font-normal">(recommended)</span>
+              </label>
+              <input
+                v-model="websiteUrl"
+                type="url"
+                placeholder="https://yourbusiness.com"
+                class="w-full h-10 rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 light:bg-white light:border-slate-300 light:text-slate-900 light:placeholder:text-slate-400"
+              />
+              <p class="text-[11px] text-slate-400 light:text-slate-500">
+                We'll automatically crawl this to build your agent's Knowledge Base.
+              </p>
+            </div>
+
+            <!-- 4. Anything special it should know? -->
+            <div class="space-y-1.5">
+              <label class="block text-xs font-semibold text-slate-200 light:text-slate-800">
+                Anything special it should know? <span class="text-slate-400 font-normal">(optional)</span>
+              </label>
+              <textarea
+                v-model="specialInstructions"
+                rows="2"
+                placeholder="e.g. Never promise same-day delivery. Always mention our free consultation."
+                class="w-full rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 light:bg-white light:border-slate-300 light:text-slate-900 light:placeholder:text-slate-400 resize-none"
+              />
+            </div>
+
+            <!-- 5. Agent / business name & Greeting -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div class="space-y-1.5">
+                <label class="block text-xs font-semibold text-slate-200 light:text-slate-800">
+                  Agent / business name
+                </label>
+                <input
+                  v-model="agentName"
+                  type="text"
+                  placeholder="How the agent introduces itself"
+                  class="w-full h-10 rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 light:bg-white light:border-slate-300 light:text-slate-900 light:placeholder:text-slate-400"
+                />
+              </div>
+
+              <div class="space-y-1.5">
+                <label class="block text-xs font-semibold text-slate-200 light:text-slate-800">
+                  Greeting message <span class="text-slate-400 font-normal">(optional)</span>
+                </label>
+                <input
+                  v-model="greetingMessage"
+                  type="text"
+                  placeholder="First message sent to customers"
+                  class="w-full h-10 rounded-xl border border-white/[0.12] bg-white/[0.04] px-3.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 light:bg-white light:border-slate-300 light:text-slate-900 light:placeholder:text-slate-400"
+                />
+              </div>
+            </div>
+
+            <!-- Footer Action -->
+            <div class="pt-3 border-t border-white/[0.08] light:border-slate-100 flex items-center justify-end">
+              <Button
+                type="submit"
+                :disabled="isGenerating || (!agentDescription.trim() && !websiteUrl.trim())"
+                class="h-10 px-6 rounded-xl bg-[#0A4740] hover:bg-[#0d5a51] text-white font-semibold text-sm gap-2 shadow-sm disabled:opacity-50"
+              >
+                <Loader2 v-if="isGenerating" class="h-4 w-4 animate-spin" />
+                {{ isGenerating ? 'Creating agent...' : 'Create agent' }}
+              </Button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Existing Agents List View -->
+      <template v-else>
 
       <div class="rounded-2xl border border-white/[0.08] bg-[#0d121d] light:bg-white light:border-slate-200 light:shadow-sm divide-y divide-white/[0.06] light:divide-slate-100 overflow-hidden">
         <div
@@ -638,6 +700,7 @@ onMounted(loadAgents)
           </div>
         </div>
       </div>
-    </template>
+      </template>
+    </div>
   </div>
 </template>
