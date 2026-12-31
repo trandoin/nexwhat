@@ -711,7 +711,14 @@ Return STRICT JSON (no markdown):
 	userPrompt := fmt.Sprintf("Agent Name: %s\nStatus: %s\n\nBusiness Knowledge Base:\n%s\n\nCurrent Playbook:\n%s\n\nRecent Builder Chat History:\n%s\n\nLatest User Message:\n%s",
 		agent.Name, agent.Status, kbContext, string(curJSON), string(histJSON), instruction)
 
-	if llmResp, llmErr := a.callAgentLLM(r.RequestCtx, orgID, systemPrompt, userPrompt, true); llmErr == nil {
+	var llmResp string
+	var llmErr error
+	if strings.TrimSpace(req.ImageBase64) != "" {
+		llmResp, llmErr = a.callVertexAIWithImage(r.RequestCtx, systemPrompt, userPrompt, req.ImageBase64, req.ImageMime, true)
+	} else {
+		llmResp, llmErr = a.callAgentLLM(r.RequestCtx, orgID, systemPrompt, userPrompt, true)
+	}
+	if llmErr == nil {
 		var parsed struct {
 			Action   string        `json:"action"`
 			Reply    string        `json:"reply"`
@@ -1174,14 +1181,19 @@ func (a *App) GenerateChatbotFlowFromPrompt(r *fastglue.Request) error {
 	var req struct {
 		Prompt       string       `json:"prompt"`
 		CurrentGraph models.JSONB `json:"current_graph"`
+		ImageBase64  string       `json:"image_base64"`
+		ImageMime    string       `json:"image_mime"`
 	}
 	if err := a.decodeRequest(r, &req); err != nil {
 		return nil
 	}
 
 	prompt := strings.TrimSpace(req.Prompt)
+	if prompt == "" && strings.TrimSpace(req.ImageBase64) == "" {
+		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, "Please describe the workflow or attach an image", nil, "")
+	}
 	if prompt == "" {
-		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, "Please describe the workflow you want to build", nil, "")
+		prompt = "Analyze the attached image (flowchart, menu, or reference screenshot) and build the exact matching WhatsApp workflow tailored to our business."
 	}
 
 	// Gather the organization's real business context: Org name, Vector RAG Knowledge Base, and AI Agents
@@ -1258,7 +1270,14 @@ Return STRICT JSON (no markdown):
 		userPrompt = fmt.Sprintf("Current workflow on canvas:\n%s\n\nUser request:\n%s", string(curBytes), prompt)
 	}
 
-	if llmResp, llmErr := a.callAgentLLM(r.RequestCtx, orgID, systemPrompt, userPrompt, true); llmErr == nil {
+	var llmResp string
+	var llmErr error
+	if strings.TrimSpace(req.ImageBase64) != "" {
+		llmResp, llmErr = a.callVertexAIWithImage(r.RequestCtx, systemPrompt, userPrompt, req.ImageBase64, req.ImageMime, true)
+	} else {
+		llmResp, llmErr = a.callAgentLLM(r.RequestCtx, orgID, systemPrompt, userPrompt, true)
+	}
+	if llmErr == nil {
 		var parsed struct {
 			Name        string    `json:"name"`
 			Description string    `json:"description"`

@@ -43,6 +43,8 @@ import {
   Bot,
   SlidersHorizontal,
   CheckCircle2,
+  ImagePlus,
+  X,
 } from 'lucide-vue-next'
 
 import AuditLogPanel from '@/components/shared/AuditLogPanel.vue'
@@ -455,17 +457,73 @@ const previewGraph = computed<ChatFlowGraph | null>(() => {
   return toGraphPayload()
 })
 
-// AI Workflow Co-Pilot Chatbot (Full Right-Side Panel)
+// AI Workflow Co-Pilot Chatbot (Full Right-Side Panel, supports multiline + image upload/paste)
 const rightPanelTab = ref<'copilot' | 'settings'>('copilot')
 const aiFlowPrompt = ref('')
 const isGeneratingFlow = ref(false)
-const aiCopilotMessages = ref<Array<{ role: 'user' | 'assistant'; text: string; time: string; nodeCount?: number }>>([
+const aiImagePreview = ref<string | null>(null)
+const aiImageData = ref<{ base64: string; mime: string; name: string } | null>(null)
+const aiImageInputRef = ref<HTMLInputElement | null>(null)
+const aiCopilotMessages = ref<Array<{ role: 'user' | 'assistant'; text: string; image?: string; time: string; nodeCount?: number }>>([
   {
     role: 'assistant',
-    text: 'Hi! Describe the WhatsApp workflow you want in plain language (e.g., menus, buttons, lead capture questions, or human handoff), and I will build the complete flow on the canvas for you.',
+    text: 'Hi! Describe the WhatsApp workflow you want in plain language — or paste/upload a reference image — and I will build the complete flow on the canvas for you.',
     time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
   }
 ])
+
+function attachImageFile(file: File) {
+  if (!file.type.startsWith('image/')) {
+    toast.error('Please select an image file (PNG, JPG, WEBP)')
+    return
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    toast.error('Image must be under 5 MB')
+    return
+  }
+  const reader = new FileReader()
+  reader.onload = () => {
+    const dataUrl = String(reader.result || '')
+    const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl
+    aiImagePreview.value = dataUrl
+    aiImageData.value = { base64, mime: file.type, name: file.name || 'image.png' }
+  }
+  reader.readAsDataURL(file)
+}
+
+function onCopilotImageSelect(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (file) attachImageFile(file)
+  input.value = ''
+}
+
+function onCopilotPaste(e: ClipboardEvent) {
+  const items = e.clipboardData?.items
+  if (!items) return
+  for (const item of Array.from(items)) {
+    if (item.type.startsWith('image/')) {
+      const file = item.getAsFile()
+      if (file) {
+        e.preventDefault()
+        attachImageFile(file)
+        break
+      }
+    }
+  }
+}
+
+function clearCopilotImage() {
+  aiImagePreview.value = null
+  aiImageData.value = null
+}
+
+function onCopilotKeydown(e: KeyboardEvent) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault()
+    generateFlowWithAI()
+  }
+}
 
 function formatRichMessage(text: string): string {
   if (!text) return ''
@@ -486,16 +544,28 @@ function openAICopilot() {
 
 async function generateFlowWithAI(customPrompt?: string) {
   const prompt = (customPrompt ?? aiFlowPrompt.value).trim()
-  if (!prompt || isGeneratingFlow.value) return
+  const attachedImage = customPrompt ? undefined : aiImageData.value
+  const attachedPreview = customPrompt ? undefined : aiImagePreview.value
+  if ((!prompt && !attachedImage) || isGeneratingFlow.value) return
   selectedNodeId.value = null
   rightPanelTab.value = 'copilot'
   aiFlowPrompt.value = ''
+  clearCopilotImage()
   const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  aiCopilotMessages.value.push({ role: 'user', text: prompt, time: now })
+  aiCopilotMessages.value.push({
+    role: 'user',
+    text: prompt || 'Build workflow from attached image',
+    image: attachedPreview || undefined,
+    time: now
+  })
   isGeneratingFlow.value = true
   try {
     const currentGraph = nodes.value.length > 1 ? toGraphPayload() : undefined
-    const res = await chatbotService.generateFlow(prompt, currentGraph)
+    const res = await chatbotService.generateFlow(
+      prompt,
+      currentGraph,
+      attachedImage ? { base64: attachedImage.base64, mime: attachedImage.mime } : undefined
+    )
     const data = res.data?.data || res.data
     if (data?.graph?.nodes?.length) {
       loadGraph(data.graph as ChatFlowGraph)
@@ -954,6 +1024,12 @@ onMounted(async () => {
                       : 'bg-muted/60 border border-border/60 text-foreground rounded-tl-md'
                 ]"
               >
+                <img
+                  v-if="msg.image"
+                  :src="msg.image"
+                  alt="Attached reference"
+                  class="max-h-40 rounded-lg border border-white/15 mb-1.5 object-contain bg-black/20"
+                />
                 <div class="whitespace-pre-line" v-html="formatRichMessage(msg.text)" />
                 <div :class="['text-[10px]', msg.role === 'user' ? 'text-white/70 text-right' : 'text-muted-foreground']">
                   {{ msg.time }}
@@ -994,16 +1070,50 @@ onMounted(async () => {
               </button>
             </div>
 
-            <form class="flex items-center gap-2" @submit.prevent="generateFlowWithAI()">
-              <Input
+            <!-- Attached Image Thumbnail Preview -->
+            <div v-if="aiImagePreview" class="relative inline-flex items-center gap-2 p-1.5 rounded-xl border border-border bg-muted/40">
+              <img :src="aiImagePreview" alt="Attachment preview" class="h-12 w-12 rounded-lg object-cover" />
+              <span class="text-[11px] text-muted-foreground max-w-[180px] truncate">{{ aiImageData?.name }}</span>
+              <button
+                type="button"
+                @click="clearCopilotImage"
+                class="h-5 w-5 rounded-full bg-background border border-border flex items-center justify-center text-muted-foreground hover:text-destructive"
+                title="Remove image"
+              >
+                <X class="h-3 w-3" />
+              </button>
+            </div>
+
+            <form class="flex items-end gap-2" @submit.prevent="generateFlowWithAI()">
+              <input
+                ref="aiImageInputRef"
+                type="file"
+                accept="image/*"
+                class="hidden"
+                @change="onCopilotImageSelect"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                class="h-10 w-10 rounded-xl shrink-0"
+                title="Attach reference image (or paste with Ctrl+V)"
+                @click="aiImageInputRef?.click()"
+              >
+                <ImagePlus class="h-4 w-4 text-muted-foreground" />
+              </Button>
+              <textarea
                 v-model="aiFlowPrompt"
-                placeholder="Tell AI Co-Pilot what workflow to build..."
-                class="h-10 text-xs flex-1"
+                rows="2"
+                placeholder="Describe your workflow (Shift+Enter for new line, Ctrl+V to paste an image)..."
+                class="flex-1 min-h-[42px] max-h-36 resize-y rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                @keydown="onCopilotKeydown"
+                @paste="onCopilotPaste"
               />
               <Button
                 type="submit"
                 size="icon"
-                :disabled="isGeneratingFlow || !aiFlowPrompt.trim()"
+                :disabled="isGeneratingFlow || (!aiFlowPrompt.trim() && !aiImageData)"
                 class="h-10 w-10 rounded-xl bg-[#0A4740] hover:bg-[#0d5a51] text-white shrink-0"
                 title="Generate workflow"
               >

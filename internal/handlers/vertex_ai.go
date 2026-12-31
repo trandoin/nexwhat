@@ -178,6 +178,15 @@ func exchangeServiceAccountJWT(ctx context.Context, keyJSON []byte) (string, int
 
 // callVertexAI invokes Google Cloud Vertex AI Gemini generateContent endpoint.
 func (a *App) callVertexAI(ctx context.Context, model, systemPrompt, userPrompt string, expectJSON bool) (string, error) {
+	return a.callVertexAIWithModelAndImage(ctx, model, systemPrompt, userPrompt, "", "", expectJSON)
+}
+
+// callVertexAIWithImage invokes Vertex AI Gemini with the configured default model and an optional base64 image.
+func (a *App) callVertexAIWithImage(ctx context.Context, systemPrompt, userPrompt, imageBase64, imageMime string, expectJSON bool) (string, error) {
+	return a.callVertexAIWithModelAndImage(ctx, "", systemPrompt, userPrompt, imageBase64, imageMime, expectJSON)
+}
+
+func (a *App) callVertexAIWithModelAndImage(ctx context.Context, model, systemPrompt, userPrompt, imageBase64, imageMime string, expectJSON bool) (string, error) {
 	pCfg, _ := a.getEffectivePlatformAIConfig()
 	projectID := strings.TrimSpace(pCfg.VertexProjectID)
 	if projectID == "" {
@@ -220,12 +229,26 @@ func (a *App) callVertexAI(ctx context.Context, model, systemPrompt, userPrompt 
 		genCfg["responseMimeType"] = "application/json"
 	}
 
+	userParts := []map[string]any{{"text": userPrompt}}
+	if strings.TrimSpace(imageBase64) != "" {
+		mime := strings.TrimSpace(imageMime)
+		if mime == "" {
+			mime = "image/png"
+		}
+		userParts = append(userParts, map[string]any{
+			"inlineData": map[string]any{
+				"mimeType": mime,
+				"data":     imageBase64,
+			},
+		})
+	}
+
 	payload := map[string]any{
 		"systemInstruction": map[string]any{
 			"parts": []map[string]string{{"text": systemPrompt}},
 		},
 		"contents": []map[string]any{
-			{"role": "user", "parts": []map[string]string{{"text": userPrompt}}},
+			{"role": "user", "parts": userParts},
 		},
 		"generationConfig": genCfg,
 	}
