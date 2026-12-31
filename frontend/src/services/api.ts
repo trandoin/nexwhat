@@ -504,10 +504,16 @@ export const chatbotService = {
   createFlow: (data: any) => api.post('/chatbot/flows', data),
   updateFlow: (id: string, data: any) => api.put(`/chatbot/flows/${id}`, data),
   deleteFlow: (id: string) => api.delete(`/chatbot/flows/${id}`),
-  generateFlow: (prompt: string, currentGraph?: any, image?: { base64: string; mime: string }) =>
+  generateFlow: (
+    prompt: string,
+    currentGraph?: any,
+    image?: { base64: string; mime: string },
+    history: Array<{ role: string; text: string }> = []
+  ) =>
     api.post('/chatbot/flows/generate', {
       prompt,
       current_graph: currentGraph,
+      history,
       image_base64: image?.base64 || undefined,
       image_mime: image?.mime || undefined,
     }, { timeout: 60000 }),

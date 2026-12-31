@@ -1179,10 +1179,11 @@ func (a *App) GenerateChatbotFlowFromPrompt(r *fastglue.Request) error {
 	}
 
 	var req struct {
-		Prompt       string       `json:"prompt"`
-		CurrentGraph models.JSONB `json:"current_graph"`
-		ImageBase64  string       `json:"image_base64"`
-		ImageMime    string       `json:"image_mime"`
+		Prompt       string              `json:"prompt"`
+		CurrentGraph models.JSONB        `json:"current_graph"`
+		History      []map[string]string `json:"history"`
+		ImageBase64  string              `json:"image_base64"`
+		ImageMime    string              `json:"image_mime"`
 	}
 	if err := a.decodeRequest(r, &req); err != nil {
 		return nil
@@ -1267,7 +1268,12 @@ Return STRICT JSON (no markdown):
 	userPrompt := "Build this WhatsApp workflow:\n" + prompt
 	if req.CurrentGraph != nil {
 		curBytes, _ := json.Marshal(req.CurrentGraph)
-		userPrompt = fmt.Sprintf("Current workflow on canvas:\n%s\n\nUser request:\n%s", string(curBytes), prompt)
+		if len(req.History) > 0 {
+			histBytes, _ := json.Marshal(req.History)
+			userPrompt = fmt.Sprintf("Recent Co-Pilot conversation history:\n%s\n\nCurrent workflow on canvas (PRESERVE all existing nodes/branches unless the user asks to change them):\n%s\n\nLatest user message:\n%s", string(histBytes), string(curBytes), prompt)
+		} else {
+			userPrompt = fmt.Sprintf("Current workflow on canvas (PRESERVE all existing nodes/branches unless the user asks to change them):\n%s\n\nUser request:\n%s", string(curBytes), prompt)
+		}
 	}
 
 	var llmResp string
@@ -1309,7 +1315,12 @@ Return STRICT JSON (no markdown):
 		a.Log.Warn("Workflow Co-Pilot LLM call failed, falling back", "error", llmErr)
 	}
 
-	// Deterministic fallback workflow generator from prompt
+	// NEVER overwrite an existing canvas workflow with a generic fallback!
+	if req.CurrentGraph != nil {
+		return r.SendErrorEnvelope(fasthttp.StatusBadGateway, "AI could not apply this edit right now — your current workflow was kept intact. Please try again.", nil, "")
+	}
+
+	// Deterministic fallback only for brand-new empty canvas
 	name, pb := defaultPlaybookFromBrief(prompt)
 	graph := buildChatGraphFromPlaybook(name, pb)
 	return r.SendEnvelope(map[string]any{

@@ -45,6 +45,7 @@ import {
   CheckCircle2,
   ImagePlus,
   X,
+  RotateCcw,
 } from 'lucide-vue-next'
 
 import AuditLogPanel from '@/components/shared/AuditLogPanel.vue'
@@ -464,13 +465,49 @@ const isGeneratingFlow = ref(false)
 const aiImagePreview = ref<string | null>(null)
 const aiImageData = ref<{ base64: string; mime: string; name: string } | null>(null)
 const aiImageInputRef = ref<HTMLInputElement | null>(null)
-const aiCopilotMessages = ref<Array<{ role: 'user' | 'assistant'; text: string; image?: string; time: string; nodeCount?: number }>>([
+
+interface DraftSnapshot {
+  graph: ChatFlowGraph
+  name: string
+  description: string
+  time: string
+}
+const draftHistory = ref<DraftSnapshot[]>([])
+
+const aiCopilotMessages = ref<Array<{
+  role: 'user' | 'assistant'
+  text: string
+  image?: string
+  time: string
+  nodeCount?: number
+  snapshotIndex?: number
+}>>([
   {
     role: 'assistant',
     text: 'Hi! Describe the WhatsApp workflow you want in plain language — or paste/upload a reference image — and I will build the complete flow on the canvas for you.',
     time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
   }
 ])
+
+function revertToSnapshot(idx: number) {
+  const snap = draftHistory.value[idx]
+  if (!snap) return
+  loadGraph(JSON.parse(JSON.stringify(snap.graph)))
+  name.value = snap.name
+  description.value = snap.description
+  hasUnsavedChanges.value = true
+  toast.success(`Reverted draft back to version from ${snap.time}`)
+}
+
+function undoLastAIChange() {
+  const last = draftHistory.value.pop()
+  if (!last) return
+  loadGraph(JSON.parse(JSON.stringify(last.graph)))
+  name.value = last.name
+  description.value = last.description
+  hasUnsavedChanges.value = true
+  toast.success(`Reverted to previous draft (${last.time})`)
+}
 
 function attachImageFile(file: File) {
   if (!file.type.startsWith('image/')) {
@@ -561,13 +598,28 @@ async function generateFlowWithAI(customPrompt?: string) {
   isGeneratingFlow.value = true
   try {
     const currentGraph = nodes.value.length > 1 ? toGraphPayload() : undefined
+    const history = aiCopilotMessages.value
+      .slice(-7, -1)
+      .map(m => ({ role: m.role, text: m.text }))
     const res = await chatbotService.generateFlow(
       prompt,
       currentGraph,
-      attachedImage ? { base64: attachedImage.base64, mime: attachedImage.mime } : undefined
+      attachedImage ? { base64: attachedImage.base64, mime: attachedImage.mime } : undefined,
+      history
     )
     const data = res.data?.data || res.data
     if (data?.graph?.nodes?.length) {
+      // Save draft snapshot BEFORE replacing canvas so user can revert in 1 click
+      let snapIdx: number | undefined
+      if (nodes.value.length > 0) {
+        draftHistory.value.push({
+          graph: JSON.parse(JSON.stringify(toGraphPayload())),
+          name: name.value,
+          description: description.value,
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        })
+        snapIdx = draftHistory.value.length - 1
+      }
       loadGraph(data.graph as ChatFlowGraph)
       if (data.name && (!name.value || name.value === 'New Flow' || name.value === 'Sample')) {
         name.value = data.name
@@ -584,7 +636,8 @@ async function generateFlowWithAI(customPrompt?: string) {
         role: 'assistant',
         text: data.reply || `Done! I've built "${data.name || name.value || 'your workflow'}" with ${count} nodes on the canvas. Click any node to tweak it or click Save Flow when ready.`,
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        nodeCount: count
+        nodeCount: count,
+        snapshotIndex: snapIdx
       })
       toast.success('AI Workflow generated on canvas! Review and click Save Flow.')
     } else {
@@ -878,6 +931,17 @@ onMounted(async () => {
             <span class="text-sm">{{ enabled ? $t('flowBuilder.enabled') : $t('flowBuilder.disabled') }}</span>
           </div>
 
+          <Button
+            v-if="draftHistory.length > 0"
+            variant="outline"
+            size="sm"
+            class="gap-1.5"
+            title="Revert to previous draft version"
+            @click="undoLastAIChange"
+          >
+            <RotateCcw class="h-3.5 w-3.5" />
+            Undo ({{ draftHistory.length }})
+          </Button>
           <Button variant="outline" size="sm" @click="showPreview = true" :disabled="nodes.length === 0">
             <Play class="h-4 w-4 mr-1" />
             {{ $t('flowBuilder.preview', 'Preview') }}
@@ -1031,8 +1095,19 @@ onMounted(async () => {
                   class="max-h-40 rounded-lg border border-white/15 mb-1.5 object-contain bg-black/20"
                 />
                 <div class="whitespace-pre-line" v-html="formatRichMessage(msg.text)" />
-                <div :class="['text-[10px]', msg.role === 'user' ? 'text-white/70 text-right' : 'text-muted-foreground']">
-                  {{ msg.time }}
+                <div class="flex items-center justify-between gap-2 pt-0.5">
+                  <div :class="['text-[10px]', msg.role === 'user' ? 'text-white/70 text-right' : 'text-muted-foreground']">
+                    {{ msg.time }}
+                  </div>
+                  <button
+                    v-if="msg.role === 'assistant' && msg.snapshotIndex !== undefined"
+                    type="button"
+                    class="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 hover:underline"
+                    @click="revertToSnapshot(msg.snapshotIndex)"
+                  >
+                    <RotateCcw class="h-3 w-3" />
+                    Revert before this
+                  </button>
                 </div>
               </div>
             </div>
