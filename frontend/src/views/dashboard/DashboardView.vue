@@ -852,7 +852,7 @@ onMounted(() => {
         <!-- Primary Quick Actions + Time Range Filter -->
         <div class="flex items-center gap-2">
           <RouterLink to="/agents">
-            <Button variant="outline" size="sm" class="bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20 text-xs gap-1.5">
+            <Button variant="outline" size="sm" class="bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20 light:bg-emerald-50 light:border-emerald-200 light:text-[#0A4740] light:hover:bg-emerald-100 text-xs gap-1.5">
               Build an Agent
             </Button>
           </RouterLink>
@@ -924,7 +924,7 @@ onMounted(() => {
         <!-- Connected WhatsApp Line Status Strip (When CONNECTED) -->
         <div
           v-if="connectedAccount"
-          class="mx-4 rounded-2xl border border-emerald-500/20 bg-gradient-to-r from-emerald-950/30 via-[#0d121f] to-[#0a141d] p-5 shadow-2xl relative overflow-hidden"
+          class="mx-4 rounded-2xl border border-emerald-500/20 bg-gradient-to-r from-emerald-950/30 via-[#0d121f] to-[#0a141d] light:from-[#0A4740] light:via-[#0b524a] light:to-[#083c36] light:border-[#0A4740] p-5 shadow-lg relative overflow-hidden"
         >
           <div class="absolute -right-12 -bottom-12 w-48 h-48 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
           <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-5 relative z-10">

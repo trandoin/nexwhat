@@ -119,17 +119,17 @@ const refreshOrgs = async () => {
 </script>
 
 <template>
-  <div v-if="shouldShowSwitcher" class="px-2 py-2 border-b">
+  <div v-if="shouldShowSwitcher" class="px-2 py-2 border-b border-white/[0.08] light:border-white/15">
     <div v-if="!collapsed" class="space-y-1">
       <div class="flex items-center justify-between">
-        <span class="text-[11px] font-medium text-muted-foreground uppercase tracking-wide px-1">
+        <span class="text-[11px] font-medium text-muted-foreground light:text-emerald-200/75 uppercase tracking-wide px-1">
           Organization
         </span>
         <Button
           v-if="canCreateOrg"
           variant="ghost"
           size="icon"
-          class="h-5 w-5"
+          class="h-5 w-5 light:text-white/80 light:hover:text-white light:hover:bg-white/10"
           @click="isCreateDialogOpen = true"
         >
           <Plus class="h-3 w-3" />
@@ -140,7 +140,7 @@ const refreshOrgs = async () => {
         :model-value="currentOrgId"
         @update:model-value="handleOrgChange"
       >
-        <SelectTrigger class="h-8 text-[13px]">
+        <SelectTrigger class="h-9 text-[13px] light:bg-white/10 light:border-white/20 light:text-white light:hover:bg-white/15">
           <SelectValue placeholder="Select organization" />
         </SelectTrigger>
         <SelectContent>
@@ -170,10 +170,10 @@ const refreshOrgs = async () => {
       <a
         v-if="isSuperAdmin"
         href="/master-portal"
-        class="mt-2 flex items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 px-2.5 py-1.5 text-[12px] font-semibold text-emerald-300 light:text-emerald-700 transition-colors"
+        class="mt-2 flex items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 light:border-white/20 light:bg-white/10 light:hover:bg-white/20 px-2.5 py-1.5 text-[12px] font-semibold text-emerald-300 light:text-white transition-colors"
       >
         <span class="flex items-center gap-1.5">
-          <ShieldCheck class="h-3.5 w-3.5 text-emerald-400" />
+          <ShieldCheck class="h-3.5 w-3.5 text-emerald-400 light:text-emerald-300" />
           Master Portal
         </span>
         <ArrowUpRight class="h-3.5 w-3.5 opacity-80" />
