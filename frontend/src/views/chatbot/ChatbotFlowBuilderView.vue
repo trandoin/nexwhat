@@ -467,6 +467,18 @@ const aiCopilotMessages = ref<Array<{ role: 'user' | 'assistant'; text: string; 
   }
 ])
 
+function formatRichMessage(text: string): string {
+  if (!text) return ''
+  const escaped = text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+  return escaped
+    .replace(/^[\t ]*[*-][\t ]+/gm, '• ')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold">$1</strong>')
+    .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s.,!?:;)]|$)/g, '$1<strong class="font-semibold">$2</strong>')
+}
+
 function openAICopilot() {
   selectedNodeId.value = null
   rightPanelTab.value = 'copilot'
@@ -942,7 +954,7 @@ onMounted(async () => {
                       : 'bg-muted/60 border border-border/60 text-foreground rounded-tl-md'
                 ]"
               >
-                <div class="whitespace-pre-line">{{ msg.text }}</div>
+                <div class="whitespace-pre-line" v-html="formatRichMessage(msg.text)" />
                 <div :class="['text-[10px]', msg.role === 'user' ? 'text-white/70 text-right' : 'text-muted-foreground']">
                   {{ msg.time }}
                 </div>

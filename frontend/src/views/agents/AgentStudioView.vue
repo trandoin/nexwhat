@@ -247,6 +247,18 @@ async function openVisualFlow() {
   }
 }
 
+function formatRichMessage(text: string): string {
+  if (!text) return ''
+  const escaped = text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+  return escaped
+    .replace(/^[\t ]*[*-][\t ]+/gm, '• ')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold">$1</strong>')
+    .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s.,!?:;)]|$)/g, '$1<strong class="font-semibold">$2</strong>')
+}
+
 function resetSimulator() {
   simMessages.value = []
   foundFields.value = {}
@@ -598,9 +610,10 @@ onMounted(loadStudioData)
                   <span class="text-[10px] text-slate-400 light:text-slate-500">{{ act.time }}</span>
                 </div>
 
-                <p class="text-xs text-slate-200 light:text-slate-800 leading-relaxed whitespace-pre-line">
-                  {{ act.reply }}
-                </p>
+                <div
+                  class="text-xs text-slate-200 light:text-slate-800 leading-relaxed whitespace-pre-line"
+                  v-html="formatRichMessage(act.reply)"
+                />
 
                 <!-- Approval Buttons (only shown while awaiting approval) -->
                 <div v-if="act.action === 'propose_change'" class="flex items-center gap-2 pt-1">
@@ -978,7 +991,7 @@ onMounted(loadStudioData)
                 <div v-if="m.role === 'agent'" class="text-[10px] font-bold text-emerald-400 light:text-[#0A4740] mb-1 flex items-center gap-1">
                   <Bot class="h-3 w-3" /> NexWhat AI
                 </div>
-                {{ m.text }}
+                <div class="whitespace-pre-line" v-html="formatRichMessage(m.text)" />
               </div>
 
               <div
