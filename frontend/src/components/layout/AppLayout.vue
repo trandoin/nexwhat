@@ -345,26 +345,26 @@ const handleLogout = async () => {
       <!-- Horizontal Sub-Navigation Bar (Settings & Chatbot — keeps left sidebar ultra-clean) -->
       <div
         v-if="horizontalSubTabs.length > 0"
-        class="shrink-0 border-b border-white/[0.08] light:border-gray-200 bg-[#0d121d]/95 light:bg-white/95 backdrop-blur-sm px-4 py-2 overflow-x-auto"
+        class="shrink-0 border-b border-white/[0.08] light:border-slate-200 bg-[#0d121d]/95 light:bg-white backdrop-blur-sm px-6 py-3.5 overflow-x-auto"
       >
-        <div class="flex items-center gap-1.5 min-w-max">
+        <div class="flex items-center gap-2 min-w-max">
           <RouterLink
             v-for="tab in horizontalSubTabs"
             :key="tab.path"
             :to="tab.locked ? (authStore.hasActivePlan ? `/settings/billing?upgrade=${tab.planFeature}` : '/settings/billing?locked=true') : tab.path"
             :class="[
-              'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all duration-150',
+              'inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-medium whitespace-nowrap transition-all duration-150',
               tab.locked
                 ? 'text-slate-500 hover:text-amber-300 hover:bg-amber-500/10 light:text-gray-400'
                 : (route.path === tab.path || (tab.path !== '/settings' && tab.path !== '/chatbot' && route.path.startsWith(tab.path + '/')))
-                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold shadow-sm light:bg-emerald-50 light:text-emerald-700 light:border-emerald-200'
-                  : 'text-slate-400 hover:text-white hover:bg-white/[0.06] border border-transparent light:text-gray-600 light:hover:text-gray-900 light:hover:bg-gray-100'
+                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold shadow-sm light:bg-emerald-50 light:text-[#0A4740] light:border-emerald-300'
+                  : 'text-slate-400 hover:text-white hover:bg-white/[0.06] border border-transparent light:text-slate-600 light:hover:text-slate-900 light:hover:bg-slate-100'
             ]"
             :aria-current="route.path === tab.path ? 'page' : undefined"
           >
-            <component :is="tab.icon" class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <component :is="tab.icon" class="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{{ $t(tab.name) }}</span>
-            <Lock v-if="tab.locked" class="h-3 w-3 text-amber-500/80 shrink-0" />
+            <Lock v-if="tab.locked" class="h-3.5 w-3.5 text-amber-500/80 shrink-0" />
           </RouterLink>
         </div>
       </div>
