@@ -39,6 +39,10 @@ import {
   Sparkles,
   Loader2,
   Wand2,
+  Send,
+  Bot,
+  SlidersHorizontal,
+  CheckCircle2,
 } from 'lucide-vue-next'
 
 import AuditLogPanel from '@/components/shared/AuditLogPanel.vue'
@@ -449,14 +453,31 @@ const previewGraph = computed<ChatFlowGraph | null>(() => {
   return toGraphPayload()
 })
 
-// AI Workflow Builder Agent state (visible by default so users can build flows in plain language)
-const showAIFlowBar = ref(true)
+// AI Workflow Co-Pilot Chatbot (Full Right-Side Panel)
+const rightPanelTab = ref<'copilot' | 'settings'>('copilot')
 const aiFlowPrompt = ref('')
 const isGeneratingFlow = ref(false)
+const aiCopilotMessages = ref<Array<{ role: 'user' | 'assistant'; text: string; time: string; nodeCount?: number }>>([
+  {
+    role: 'assistant',
+    text: 'Hi! Describe the WhatsApp workflow you want in plain language (e.g., menus, buttons, lead capture questions, or human handoff), and I will build the complete flow on the canvas for you.',
+    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  }
+])
 
-async function generateFlowWithAI() {
-  const prompt = aiFlowPrompt.value.trim()
+function openAICopilot() {
+  selectedNodeId.value = null
+  rightPanelTab.value = 'copilot'
+}
+
+async function generateFlowWithAI(customPrompt?: string) {
+  const prompt = (customPrompt ?? aiFlowPrompt.value).trim()
   if (!prompt || isGeneratingFlow.value) return
+  selectedNodeId.value = null
+  rightPanelTab.value = 'copilot'
+  aiFlowPrompt.value = ''
+  const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  aiCopilotMessages.value.push({ role: 'user', text: prompt, time: now })
   isGeneratingFlow.value = true
   try {
     const res = await chatbotService.generateFlow(prompt)
@@ -473,13 +494,30 @@ async function generateFlowWithAI() {
         triggerKeywords.value = data.trigger_keywords.join(', ')
       }
       hasUnsavedChanges.value = true
-      aiFlowPrompt.value = ''
+      const count = data.graph.nodes.length
+      aiCopilotMessages.value.push({
+        role: 'assistant',
+        text: `Done! I've built "${data.name || name.value || 'your workflow'}" with ${count} nodes on the canvas. Click any node to tweak it or click Save Flow when ready.`,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        nodeCount: count
+      })
       toast.success('AI Workflow generated on canvas! Review and click Save Flow.')
     } else {
+      aiCopilotMessages.value.push({
+        role: 'assistant',
+        text: 'I could not generate workflow nodes from that prompt. Try describing the steps or button options in a bit more detail.',
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      })
       toast.error('AI could not generate workflow nodes. Try a more detailed description.')
     }
   } catch (err: any) {
-    toast.error(err?.response?.data?.message || 'Failed to generate workflow with AI')
+    const msg = err?.response?.data?.message || 'Failed to generate workflow with AI'
+    aiCopilotMessages.value.push({
+      role: 'assistant',
+      text: `Error: ${msg}`,
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    })
+    toast.error(msg)
   } finally {
     isGeneratingFlow.value = false
   }
@@ -774,10 +812,10 @@ onMounted(async () => {
         variant="outline"
         size="sm"
         class="h-8 text-xs font-semibold gap-1.5 shrink-0 border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20 light:bg-emerald-50 light:border-emerald-300 light:text-[#0A4740] light:hover:bg-emerald-100"
-        @click="showAIFlowBar = !showAIFlowBar"
+        @click="openAICopilot"
       >
         <Wand2 class="w-3.5 h-3.5" />
-        AI Workflow Assistant
+        AI Co-Pilot
       </Button>
       <span class="text-xs text-muted-foreground shrink-0 ml-1">Add node:</span>
       <Button
@@ -794,57 +832,7 @@ onMounted(async () => {
       </Button>
     </div>
 
-    <!-- AI Workflow Assistant Bar (Plain language -> Full Visual Workflow on Canvas) -->
-    <div
-      v-if="showAIFlowBar"
-      class="px-4 py-3 border-b border-emerald-500/25 light:border-emerald-200 bg-emerald-950/20 light:bg-emerald-50/60 space-y-2 shrink-0"
-    >
-      <div class="flex items-center gap-2.5">
-        <Wand2 class="w-4 h-4 text-emerald-500 shrink-0" />
-        <Input
-          v-model="aiFlowPrompt"
-          placeholder="Describe the workflow in plain language (e.g. 'Welcome users with Services, Pricing, and Talk to Agent buttons, collect name & phone, and transfer discount requests')..."
-          class="h-9 text-xs flex-1 bg-background/80 light:bg-white border-emerald-500/30 light:border-emerald-300"
-          @keydown.enter.prevent="generateFlowWithAI"
-        />
-        <Button
-          size="sm"
-          :disabled="isGeneratingFlow || !aiFlowPrompt.trim()"
-          class="h-9 px-4 text-xs bg-[#0A4740] hover:bg-[#0d5a51] text-white font-semibold gap-1.5 shrink-0"
-          @click="generateFlowWithAI"
-        >
-          <Loader2 v-if="isGeneratingFlow" class="w-3.5 h-3.5 animate-spin" />
-          <Wand2 v-else class="w-3.5 h-3.5" />
-          {{ isGeneratingFlow ? 'Building...' : 'Generate Workflow' }}
-        </Button>
-      </div>
-      <div class="flex items-center gap-1.5 flex-wrap">
-        <span class="text-[11px] text-slate-400">1-click start:</span>
-        <button
-          type="button"
-          class="px-2.5 py-1 rounded-full text-[11px] bg-white/[0.04] hover:bg-emerald-500/15 border border-white/[0.08] hover:border-emerald-500/30 text-slate-300 hover:text-emerald-300 transition"
-          @click="aiFlowPrompt = 'Lead qualification workflow: greet customer, ask name, product interest, and budget, then confirm and hand over hot leads to sales'; generateFlowWithAI()"
-        >
-          Lead Qualification
-        </button>
-        <button
-          type="button"
-          class="px-2.5 py-1 rounded-full text-[11px] bg-white/[0.04] hover:bg-emerald-500/15 border border-white/[0.08] hover:border-emerald-500/30 text-slate-300 hover:text-emerald-300 transition"
-          @click="aiFlowPrompt = 'Customer support workflow: greet customer, offer menu for Order Status, Refund Request, or Talk to Human, collect order ID and transfer refunds to a human agent'; generateFlowWithAI()"
-        >
-          Support &amp; Handoff
-        </button>
-        <button
-          type="button"
-          class="px-2.5 py-1 rounded-full text-[11px] bg-white/[0.04] hover:bg-emerald-500/15 border border-white/[0.08] hover:border-emerald-500/30 text-slate-300 hover:text-emerald-300 transition"
-          @click="aiFlowPrompt = 'Appointment booking workflow: greet customer, ask full name, preferred date and time slot, confirm booking and send confirmation summary'; generateFlowWithAI()"
-        >
-          Appointment Booking
-        </button>
-      </div>
-    </div>
-
-    <!-- Main: canvas + right panel -->
+    <!-- Main: canvas + full-height right panel (AI Co-Pilot Chatbot / Flow Settings / Node Properties) -->
     <div class="flex-1 flex overflow-hidden">
       <!-- Canvas -->
       <div class="flex-1 relative">
@@ -879,8 +867,40 @@ onMounted(async () => {
         />
       </div>
 
-      <!-- Right panel -->
-      <Card class="w-[420px] min-w-0 border-y-0 border-r-0 rounded-none shrink-0 flex flex-col">
+      <!-- Right panel: Full-Height AI Co-Pilot Chatbot + Flow Settings / Node Properties -->
+      <Card class="w-[420px] min-w-0 border-y-0 border-r-0 rounded-none shrink-0 flex flex-col bg-background">
+        <!-- Right Panel Mode Tabs -->
+        <div class="shrink-0 px-3 py-2.5 border-b border-border flex items-center justify-between gap-2 bg-card">
+          <div class="inline-flex rounded-xl bg-muted/60 p-1 border border-border/60 w-full">
+            <button
+              type="button"
+              @click="openAICopilot"
+              :class="[
+                'flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all',
+                (!selectedChatNode || selectedChatNode.type === 'start') && rightPanelTab === 'copilot'
+                  ? 'bg-[#0A4740] text-white shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              ]"
+            >
+              <Bot class="h-3.5 w-3.5" />
+              AI Co-Pilot
+            </button>
+            <button
+              type="button"
+              @click="selectedNodeId = null; rightPanelTab = 'settings'"
+              :class="[
+                'flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all',
+                (selectedChatNode && selectedChatNode.type !== 'start') || rightPanelTab === 'settings'
+                  ? 'bg-[#0A4740] text-white shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              ]"
+            >
+              <SlidersHorizontal class="h-3.5 w-3.5" />
+              {{ selectedChatNode && selectedChatNode.type !== 'start' ? 'Node Properties' : 'Flow Settings' }}
+            </button>
+          </div>
+        </div>
+
         <!-- Node properties when a node is selected -->
         <div v-if="selectedChatNode && selectedChatNode.type !== 'start'" class="flex-1 overflow-y-auto">
           <ChatNodeProperties
@@ -892,7 +912,94 @@ onMounted(async () => {
           />
         </div>
 
-        <!-- Flow settings when nothing is selected -->
+        <!-- Full-Height AI Co-Pilot Chatbot -->
+        <div v-else-if="rightPanelTab === 'copilot'" class="flex-1 flex flex-col min-h-0">
+          <!-- Chat Messages Feed -->
+          <div class="flex-1 overflow-y-auto p-4 space-y-3.5">
+            <div
+              v-for="(msg, idx) in aiCopilotMessages"
+              :key="idx"
+              :class="['flex', msg.role === 'user' ? 'justify-end' : 'justify-start items-start gap-2.5']"
+            >
+              <div
+                v-if="msg.role === 'assistant'"
+                class="h-7 w-7 rounded-xl bg-[#0A4740] text-emerald-300 flex items-center justify-center shrink-0 mt-0.5"
+              >
+                <CheckCircle2 v-if="msg.nodeCount" class="h-3.5 w-3.5" />
+                <Bot v-else class="h-3.5 w-3.5" />
+              </div>
+
+              <div
+                :class="[
+                  'max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed space-y-1',
+                  msg.role === 'user'
+                    ? 'bg-[#0A4740] text-white rounded-br-md shadow-xs'
+                    : msg.nodeCount
+                      ? 'bg-emerald-500/10 border border-emerald-500/25 light:bg-emerald-50 light:border-emerald-200 text-foreground rounded-tl-md'
+                      : 'bg-muted/60 border border-border/60 text-foreground rounded-tl-md'
+                ]"
+              >
+                <div class="whitespace-pre-line">{{ msg.text }}</div>
+                <div :class="['text-[10px]', msg.role === 'user' ? 'text-white/70 text-right' : 'text-muted-foreground']">
+                  {{ msg.time }}
+                </div>
+              </div>
+            </div>
+
+            <!-- Live Building Indicator -->
+            <div v-if="isGeneratingFlow" class="flex items-center gap-2 text-xs text-emerald-600 pl-9">
+              <Loader2 class="h-3.5 w-3.5 animate-spin" />
+              <span>Building workflow nodes on canvas...</span>
+            </div>
+          </div>
+
+          <!-- Quick Starter Chips + Chat Input -->
+          <div class="shrink-0 p-3.5 border-t border-border bg-card space-y-2.5">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                class="px-2.5 py-1 rounded-full text-[11px] font-medium border border-border bg-muted/40 hover:bg-emerald-50 hover:border-emerald-300 hover:text-[#0A4740] transition"
+                @click="generateFlowWithAI('Lead qualification workflow: greet customer, ask name, product interest, and budget, then confirm and hand over hot leads to sales')"
+              >
+                Lead Qualification
+              </button>
+              <button
+                type="button"
+                class="px-2.5 py-1 rounded-full text-[11px] font-medium border border-border bg-muted/40 hover:bg-emerald-50 hover:border-emerald-300 hover:text-[#0A4740] transition"
+                @click="generateFlowWithAI('Customer support workflow: greet customer, offer menu for Order Status, Refund Request, or Talk to Human, collect order ID and transfer refunds to a human agent')"
+              >
+                Support &amp; Handoff
+              </button>
+              <button
+                type="button"
+                class="px-2.5 py-1 rounded-full text-[11px] font-medium border border-border bg-muted/40 hover:bg-emerald-50 hover:border-emerald-300 hover:text-[#0A4740] transition"
+                @click="generateFlowWithAI('Appointment booking workflow: greet customer, ask full name, preferred date and time slot, confirm booking and send confirmation summary')"
+              >
+                Appointment Booking
+              </button>
+            </div>
+
+            <form class="flex items-center gap-2" @submit.prevent="generateFlowWithAI()">
+              <Input
+                v-model="aiFlowPrompt"
+                placeholder="Tell AI Co-Pilot what workflow to build..."
+                class="h-10 text-xs flex-1"
+              />
+              <Button
+                type="submit"
+                size="icon"
+                :disabled="isGeneratingFlow || !aiFlowPrompt.trim()"
+                class="h-10 w-10 rounded-xl bg-[#0A4740] hover:bg-[#0d5a51] text-white shrink-0"
+                title="Generate workflow"
+              >
+                <Loader2 v-if="isGeneratingFlow" class="h-4 w-4 animate-spin" />
+                <Send v-else class="h-4 w-4" />
+              </Button>
+            </form>
+          </div>
+        </div>
+
+        <!-- Flow settings tab -->
         <ScrollArea v-else orientation="vertical" class="flex-1">
           <div class="p-4 space-y-4 min-w-0">
             <CardHeader class="p-0 pb-2">
