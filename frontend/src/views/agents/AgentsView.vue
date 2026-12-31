@@ -87,6 +87,79 @@ const currentBusinessHint = computed(() => {
   return businessTypes.find(b => b.value === businessType.value)?.hint || ''
 })
 
+const jobTemplates = [
+  {
+    title: 'Real Estate',
+    businessType: 'Real Estate',
+    agentName: 'Real Estate Enquiry Assistant',
+    subtitle: 'Enquiries to site visits',
+    bubbleUser: '2BHK Baner mein kitne ka hai?',
+    bubbleAi: '2BHK ₹90L–1.1Cr tak hai. Kya aap is Saturday site visit book karna chahenge?',
+    greeting: 'Hi! Welcome! Looking for a 2BHK, 3BHK, or commercial property? Tell me your preferred location and budget.',
+    prompt: 'Answer property enquiries, find out flat size (2BHK/3BHK), budget, and when they plan to buy, then book a site visit. Hand over to a human if someone asks for a special discount.'
+  },
+  {
+    title: 'Clinic & Healthcare',
+    businessType: 'Clinic & Healthcare',
+    agentName: 'Clinic Appointment Assistant',
+    subtitle: 'Appointments, timings & fees',
+    bubbleUser: 'Dr. Mehta kal available hain?',
+    bubbleAi: 'Haan, kal 11:30 AM ya 4:00 PM slot available hai. Kaunsa book kar doon?',
+    greeting: 'Hello! Welcome to our clinic. Would you like to book an appointment or check consultation timings?',
+    prompt: 'Handle clinic appointment requests, share consultation timings and fees, collect patient name, mobile number, and preferred slot, and hand over urgent medical queries to a receptionist.'
+  },
+  {
+    title: 'Coaching & EdTech',
+    businessType: 'Coaching & EdTech',
+    agentName: 'Admissions & Coaching Counsellor',
+    subtitle: 'Courses to demo class',
+    bubbleUser: 'Class 11 JEE batch fees kya hai?',
+    bubbleAi: 'Fees ₹45,000/year hai. Kya aap kal ka free demo class join karna chahenge?',
+    greeting: 'Hi! Looking for course details, batch timings, or a free demo class? Tell me which exam/class you are preparing for.',
+    prompt: 'Answer course, batch timing, and fee questions for a coaching institute, collect student name, course interest, and phone number, and book a free demo class.'
+  },
+  {
+    title: 'D2C Online Store',
+    businessType: 'E-commerce',
+    agentName: 'D2C Store & Order Assistant',
+    subtitle: 'Orders, COD & product discovery',
+    bubbleUser: 'COD milega? Size M chahiye',
+    bubbleAi: 'Haan, COD available hai! Apna naam, mobile aur delivery pincode bhej dijiye.',
+    greeting: 'Hey! Welcome to our store. Tell me what product you are looking for and I will help you pick the best option.',
+    prompt: 'Assist customers with product inquiries for a D2C brand, recommend options, collect customer name, mobile number, email, delivery address, and product interest. Hand over custom bulk orders or refunds to a human.'
+  },
+  {
+    title: 'Logistics & Courier',
+    businessType: 'Logistics & Courier',
+    agentName: 'Logistics & Tracking Assistant',
+    subtitle: 'Pickups, tracking & delays',
+    bubbleUser: 'Shipment #4021 abhi tak deliver nahi hua',
+    bubbleAi: 'Tracking check kar raha hoon — parcel aapke city hub pahunch gaya hai, aaj shaam tak deliver ho jayega.',
+    greeting: 'Hi! Need to track a shipment or book a pickup? Share your AWB/order number or pickup city.',
+    prompt: 'Handle shipment tracking enquiries, pickup bookings, and delivery delay updates. Collect AWB/order number, customer name, and phone. Escalate damaged or lost parcel complaints to support.'
+  },
+  {
+    title: 'Home Services',
+    businessType: 'Salon & Services',
+    agentName: 'Home Services Booking Assistant',
+    subtitle: 'Repairs to booked slots',
+    bubbleUser: 'AC thanda nahi kar raha',
+    bubbleAi: 'Samajh gaya. Aaj 4 PM ya kal 11 AM technician bhej sakte hain. Kaunsa slot theek rahega?',
+    greeting: 'Hi! Need a technician or service visit? Tell me the issue and your preferred time slot.',
+    prompt: 'Book home appliance repair and maintenance visits. Collect customer name, appliance issue, address, and preferred time slot, and confirm technician visit.'
+  }
+]
+
+function useTemplate(tpl: (typeof jobTemplates)[number]) {
+  agentDescription.value = tpl.prompt
+  businessType.value = tpl.businessType
+  agentName.value = tpl.agentName
+  greetingMessage.value = tpl.greeting
+  specialInstructions.value = ''
+  websiteUrl.value = ''
+  showSetupForm.value = true
+}
+
 function startVoiceInput() {
   const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
   if (!SR) {
@@ -516,6 +589,51 @@ onMounted(loadAgents)
                 <Trash2 class="h-3.5 w-3.5" />
               </Button>
               <ArrowRight class="h-4 w-4 text-slate-400" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Ready-Made Industry Templates -->
+      <div class="pt-4 space-y-4">
+        <div>
+          <h2 class="text-base font-bold text-white light:text-slate-900">Start from a premade template</h2>
+          <p class="text-xs text-slate-400 light:text-slate-500">
+            Pick an industry template, add your website URL if you have one, and go live in under 60 seconds.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div
+            v-for="tpl in jobTemplates"
+            :key="tpl.title"
+            class="rounded-2xl border border-white/[0.08] bg-[#0d121d] light:bg-white light:border-slate-200 light:shadow-sm hover:border-emerald-500/50 light:hover:border-emerald-500 p-4 flex flex-col justify-between gap-4 transition-all group"
+          >
+            <!-- Mini WhatsApp Chat Preview -->
+            <div class="space-y-2 rounded-xl bg-black/40 border border-white/[0.05] light:bg-[#F2F6F5] light:border-slate-200/70 p-3 text-[11px]">
+              <div class="bg-white/[0.08] text-slate-200 light:bg-white light:text-slate-800 light:shadow-sm px-2.5 py-1.5 rounded-lg rounded-tl-none max-w-[88%]">
+                {{ tpl.bubbleUser }}
+              </div>
+              <div class="bg-emerald-600/25 border border-emerald-500/20 text-emerald-100 light:bg-[#D9FDD3] light:border-emerald-200/70 light:text-slate-900 px-2.5 py-1.5 rounded-lg rounded-tr-none max-w-[92%] ml-auto">
+                {{ tpl.bubbleAi }}
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 pt-1">
+              <div>
+                <div class="text-sm font-bold text-white light:text-slate-900">{{ tpl.title }}</div>
+                <div class="text-[11px] text-slate-400 light:text-slate-500">{{ tpl.subtitle }}</div>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                :disabled="isGenerating"
+                class="h-8 text-xs group-hover:border-emerald-500 group-hover:text-emerald-600 dark:group-hover:text-emerald-300 gap-1"
+                @click="useTemplate(tpl)"
+              >
+                Use template
+                <ArrowRight class="h-3 w-3" />
+              </Button>
             </div>
           </div>
         </div>
