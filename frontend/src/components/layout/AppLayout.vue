@@ -183,10 +183,10 @@ const handleLogout = async () => {
       @click="isMobileMenuOpen = false"
     />
 
-    <!-- Sidebar -->
+    <!-- Sidebar (AiSensy / WATI signature Deep Forest-Teal in Light Mode, Obsidian in Dark Mode) -->
     <aside
       :class="[
-        'flex flex-col border-r border-white/[0.08] light:border-gray-200 bg-[#080c14] light:bg-white transition-all duration-300',
+        'flex flex-col border-r border-white/[0.08] light:border-[#073731] bg-[#080c14] light:bg-[#0A4740] transition-all duration-300',
         'fixed inset-y-0 left-0 z-40 md:relative',
         'transform md:transform-none',
         isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0',
@@ -196,14 +196,14 @@ const handleLogout = async () => {
       aria-label="Main navigation"
     >
       <!-- Logo (hidden on mobile, shown in header instead) -->
-      <div class="hidden md:flex h-12 items-center justify-between px-3 border-b border-white/[0.08] light:border-gray-200">
+      <div class="hidden md:flex h-14 items-center justify-between px-3 border-b border-white/[0.08] light:border-white/15">
         <RouterLink to="/dashboard" class="flex items-center gap-2">
           <NexWhatLogo size="xs" :showText="!isCollapsed" :showBadge="false" />
         </RouterLink>
         <Button
           variant="ghost"
           size="icon"
-          class="h-7 w-7 text-white/50 hover:text-white hover:bg-white/[0.08] light:text-gray-400 light:hover:text-gray-900 light:hover:bg-gray-100"
+          class="h-7 w-7 text-white/60 hover:text-white hover:bg-white/10"
           :aria-label="isCollapsed ? $t('nav.expandSidebar') : $t('nav.collapseSidebar')"
           :aria-expanded="!isCollapsed"
           @click="toggleSidebar"
@@ -225,11 +225,11 @@ const handleLogout = async () => {
             <!-- Section header -->
             <div
               v-if="section.label && !isCollapsed"
-              :class="['px-2.5 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-wider text-white/30 light:text-gray-400', sIdx === 0 && 'pt-1']"
+              :class="['px-2.5 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-wider text-white/35 light:text-emerald-200/65', sIdx === 0 && 'pt-1']"
             >
               {{ $t(section.label) }}
             </div>
-            <div v-else-if="sIdx > 0" :class="['my-2 mx-2.5 border-t border-white/[0.06] light:border-gray-200', isCollapsed && 'mx-1']" />
+            <div v-else-if="sIdx > 0" :class="['my-2 mx-2.5 border-t border-white/[0.08] light:border-white/15', isCollapsed && 'mx-1']" />
 
             <!-- Section items -->
             <div class="space-y-1">
@@ -237,12 +237,12 @@ const handleLogout = async () => {
                 <RouterLink
                   :to="item.locked ? (authStore.hasActivePlan ? `/settings/billing?upgrade=${item.planFeature}` : '/settings/billing?locked=true') : item.path"
                   :class="[
-                    'nav-active-indicator btn-press flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-all duration-200',
+                    'nav-active-indicator btn-press flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-all duration-150',
                     item.locked
-                      ? 'text-slate-500/70 hover:text-amber-300 hover:bg-amber-500/5 light:text-gray-400 light:hover:text-amber-600'
+                      ? 'text-slate-500/70 hover:text-amber-300 hover:bg-amber-500/5 light:text-white/40 light:hover:text-amber-200'
                       : item.active
-                        ? 'bg-gradient-to-r from-emerald-500/15 via-emerald-500/10 to-transparent text-emerald-300 font-semibold border-l-2 border-emerald-400 shadow-sm shadow-emerald-950/30 light:bg-emerald-50 light:text-emerald-700 light:border-emerald-600'
-                        : 'text-slate-400 hover:text-white hover:bg-white/[0.05] light:text-gray-600 light:hover:text-gray-900 light:hover:bg-gray-100',
+                        ? 'bg-gradient-to-r from-emerald-500/15 via-emerald-500/10 to-transparent text-emerald-300 font-semibold border-l-2 border-emerald-400 shadow-sm shadow-emerald-950/30 light:bg-white/15 light:from-white/15 light:via-white/15 light:to-white/10 light:text-white light:border-emerald-300 light:shadow-none'
+                        : 'text-slate-400 hover:text-white hover:bg-white/[0.05] light:text-white/80 light:hover:text-white light:hover:bg-white/10',
                     isCollapsed && 'md:justify-center md:px-2'
                   ]"
                   :data-active="item.active && !item.locked"
@@ -251,7 +251,7 @@ const handleLogout = async () => {
                   @click="isMobileMenuOpen = false"
                 >
                   <div class="relative shrink-0 flex items-center justify-center">
-                    <component :is="item.icon" :class="['h-4 w-4', item.locked ? 'text-slate-500/70' : (item.active ? 'text-emerald-400' : 'text-slate-400')]" aria-hidden="true" />
+                    <component :is="item.icon" :class="['h-4 w-4', item.locked ? 'text-slate-500/70 light:text-white/40' : (item.active ? 'text-emerald-400 light:text-emerald-300' : 'text-slate-400 light:text-white/75')]" aria-hidden="true" />
                     <!-- Green unread dot indicator on Chat icon -->
                     <span
                       v-if="!item.locked && item.path === '/chat' && contactsStore.hasUnread"
@@ -284,16 +284,16 @@ const handleLogout = async () => {
       </ScrollArea>
 
       <!-- Bottom-pinned navigation (Settings) -->
-      <div v-if="bottomSections.length > 0" class="border-t border-white/[0.06] light:border-gray-200 px-2 py-2">
+      <div v-if="bottomSections.length > 0" class="border-t border-white/[0.08] light:border-white/15 px-2 py-2">
         <template v-for="section in bottomSections" :key="section.label">
           <template v-for="item in section.items" :key="item.path">
             <RouterLink
               :to="!authStore.hasActivePlan && item.path === '/settings' ? '/settings/billing' : item.path"
               :class="[
-                'nav-active-indicator btn-press flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] font-medium transition-all duration-200',
+                'nav-active-indicator btn-press flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium transition-all duration-150',
                 item.active
-                  ? 'bg-white/[0.08] text-white light:bg-gray-100 light:text-gray-900'
-                  : 'text-white/50 hover:text-white hover:bg-white/[0.06] light:text-gray-500 light:hover:text-gray-900 light:hover:bg-gray-50',
+                  ? 'bg-white/[0.1] text-white light:bg-white/15 light:text-white'
+                  : 'text-white/60 hover:text-white hover:bg-white/[0.08] light:text-white/80 light:hover:text-white light:hover:bg-white/10',
                 isCollapsed && 'md:justify-center md:px-2'
               ]"
               :data-active="item.active"

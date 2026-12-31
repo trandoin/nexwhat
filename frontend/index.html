@@ -13,8 +13,11 @@
     <script>
       (function() {
         var mode = localStorage.getItem('color-mode');
-        var isDark = mode === 'dark' || (mode === 'system' || !mode) && window.matchMedia('(prefers-color-scheme: dark)').matches;
-        if (isDark) document.documentElement.classList.add('dark');
+        if (mode === 'dark') {
+          document.documentElement.classList.add('dark');
+        } else {
+          document.documentElement.classList.add('light');
+        }
       })();
     </script>
   </head>

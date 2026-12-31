@@ -163,28 +163,28 @@ const handleLogout = () => {
 </script>
 
 <template>
-  <div class="border-t border-white/[0.08] light:border-gray-200 p-2">
+  <div class="border-t border-white/[0.08] light:border-white/15 p-2">
     <Popover v-model:open="isUserMenuOpen">
       <PopoverTrigger as-child>
         <Button
           variant="ghost"
           :class="[
-            'flex items-center justify-start w-full h-auto px-2 py-1.5 gap-2 hover:bg-white/[0.04] light:hover:bg-gray-100',
+            'flex items-center justify-start w-full h-auto px-2 py-1.5 gap-2 hover:bg-white/[0.06] light:hover:bg-white/10',
             collapsed && 'md:justify-center'
           ]"
           aria-label="User menu"
         >
-          <Avatar class="h-7 w-7 ring-2 ring-white/[0.1] light:ring-gray-200">
+          <Avatar class="h-7 w-7 ring-2 ring-white/20">
             <AvatarImage :src="undefined" />
             <AvatarFallback class="text-xs bg-gradient-to-br from-emerald-500 to-green-600 text-white">
               {{ getInitials(authStore.user?.full_name || 'U') }}
             </AvatarFallback>
           </Avatar>
           <div v-if="!collapsed" class="flex flex-col items-start text-left">
-            <span class="text-[13px] font-medium truncate max-w-[140px] text-white light:text-gray-900">
+            <span class="text-[13px] font-medium truncate max-w-[140px] text-white">
               {{ authStore.user?.full_name }}
             </span>
-            <span class="text-[11px] text-white/40 light:text-gray-500 truncate max-w-[140px]">
+            <span class="text-[11px] text-white/60 light:text-emerald-100/75 truncate max-w-[140px]">
               {{ authStore.user?.email }}
             </span>
           </div>

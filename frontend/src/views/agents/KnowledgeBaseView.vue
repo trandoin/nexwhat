@@ -177,20 +177,20 @@ onMounted(loadDocuments)
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
-        <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[11px] font-mono uppercase tracking-wider mb-2">
+        <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 light:bg-emerald-50 light:border-emerald-200 light:text-emerald-700 text-[11px] font-mono uppercase tracking-wider mb-2">
           <Database class="w-3.5 h-3.5" />
           Per-Business Vector RAG
         </div>
-        <h1 class="text-2xl font-bold text-white tracking-tight">Business Knowledge Base</h1>
-        <p class="text-sm text-slate-400 mt-1">
+        <h1 class="text-2xl font-bold text-white light:text-slate-900 tracking-tight">Business Knowledge Base</h1>
+        <p class="text-sm text-slate-400 light:text-slate-500 mt-1">
           Upload your brochures, PDF price lists, catalogs, website URLs, or FAQs. Your WhatsApp AI Agents automatically retrieve exact facts from these documents instead of giving generic replies.
         </p>
       </div>
 
       <div class="flex items-center gap-3 shrink-0">
-        <div class="px-4 py-2.5 rounded-xl bg-white/[0.03] border border-white/[0.08] text-right">
-          <div class="text-[11px] text-slate-400 uppercase tracking-wider">Indexed Vectors</div>
-          <div class="text-lg font-bold text-emerald-400 font-mono">{{ totalChunks }} chunks</div>
+        <div class="px-4 py-2.5 rounded-xl bg-white/[0.03] border border-white/[0.08] light:bg-white light:border-slate-200 light:shadow-sm text-right">
+          <div class="text-[11px] text-slate-400 light:text-slate-500 uppercase tracking-wider">Indexed Vectors</div>
+          <div class="text-lg font-bold text-emerald-400 light:text-emerald-600 font-mono">{{ totalChunks }} chunks</div>
         </div>
       </div>
     </div>
@@ -214,8 +214,8 @@ onMounted(loadDocuments)
       <!-- Left 2 Columns: Add Knowledge + Document List -->
       <div class="lg:col-span-2 space-y-6">
         <!-- Ingestion Card -->
-        <div class="rounded-2xl bg-[#0e121b] border border-white/[0.08] p-5 space-y-4">
-          <div class="flex items-center gap-2 border-b border-white/[0.06] pb-3">
+        <div class="rounded-2xl bg-[#0e121b] border border-white/[0.08] light:bg-white light:border-slate-200 light:shadow-sm p-5 space-y-4">
+          <div class="flex items-center gap-2 border-b border-white/[0.06] light:border-slate-200 pb-3">
             <button
               @click="activeTab = 'upload'"
               :class="[
@@ -311,12 +311,12 @@ onMounted(loadDocuments)
                 v-model="sourceUrl"
                 type="url"
                 placeholder="Paste your website URL (e.g. https://yourbusiness.com)"
-                class="flex-1 px-4 py-3 rounded-xl bg-black/40 border border-white/[0.1] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60"
+                class="flex-1 h-10 px-3.5 rounded-xl bg-black/40 border border-white/[0.1] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60 light:bg-white light:border-slate-300 light:text-slate-900 light:placeholder:text-slate-400"
               />
               <button
                 @click="submitUrl"
                 :disabled="!sourceUrl.trim() || addingSource"
-                class="px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs uppercase tracking-wider transition flex items-center justify-center gap-2 disabled:opacity-50 shrink-0"
+                class="h-10 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs uppercase tracking-wider transition flex items-center justify-center gap-2 disabled:opacity-50 shrink-0"
               >
                 <Loader2 v-if="addingSource" class="w-4 h-4 animate-spin" />
                 <Globe v-else class="w-4 h-4" />
@@ -350,10 +350,10 @@ onMounted(loadDocuments)
         </div>
 
         <!-- Indexed Documents List -->
-        <div class="rounded-2xl bg-[#0e121b] border border-white/[0.08] p-5 space-y-4">
+        <div class="rounded-2xl bg-[#0e121b] border border-white/[0.08] light:bg-white light:border-slate-200 light:shadow-sm p-5 space-y-4">
           <div class="flex items-center justify-between">
-            <h2 class="text-sm font-bold text-white flex items-center gap-2">
-              <BookOpen class="w-4 h-4 text-emerald-400" />
+            <h2 class="text-sm font-bold text-white light:text-slate-900 flex items-center gap-2">
+              <BookOpen class="w-4 h-4 text-emerald-500" />
               Uploaded Knowledge Sources ({{ documents.length }})
             </h2>
           </div>
@@ -416,12 +416,12 @@ onMounted(loadDocuments)
 
       <!-- Right Column: Live RAG Retrieval Tester -->
       <div class="space-y-4">
-        <div class="rounded-2xl bg-[#0e121b] border border-white/[0.08] p-5 space-y-4">
+        <div class="rounded-2xl bg-[#0e121b] border border-white/[0.08] light:bg-white light:border-slate-200 light:shadow-sm p-5 space-y-4">
           <div class="flex items-center gap-2">
-            <Search class="w-4 h-4 text-emerald-400" />
-            <h3 class="text-sm font-bold text-white">Test Vector RAG Retrieval</h3>
+            <Search class="w-4 h-4 text-emerald-500" />
+            <h3 class="text-sm font-bold text-white light:text-slate-900">Test Vector RAG Retrieval</h3>
           </div>
-          <p class="text-xs text-slate-400 leading-relaxed">
+          <p class="text-xs text-slate-400 light:text-slate-500 leading-relaxed">
             Ask a real customer question (e.g. "What is the fee structure?" or "What is your refund policy?") to verify which exact PDF chunks your WhatsApp AI Agent will pull.
           </p>
 
@@ -430,12 +430,12 @@ onMounted(loadDocuments)
               v-model="searchQuery"
               type="text"
               placeholder="Type a customer question..."
-              class="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/[0.1] text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60"
+              class="w-full h-10 px-3.5 rounded-xl bg-black/40 border border-white/[0.1] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60 light:bg-white light:border-slate-300 light:text-slate-900 light:placeholder:text-slate-400"
             />
             <button
               type="submit"
               :disabled="!searchQuery.trim() || searching"
-              class="w-full py-2.5 px-4 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/25 text-xs font-bold transition flex items-center justify-center gap-2 disabled:opacity-50"
+              class="w-full h-10 px-4 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/25 light:bg-emerald-50 light:border-emerald-200 light:text-emerald-700 light:hover:bg-emerald-100 text-xs font-bold transition flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <Loader2 v-if="searching" class="w-3.5 h-3.5 animate-spin" />
               <Search v-else class="w-3.5 h-3.5" />
