@@ -411,7 +411,7 @@ export const agentsService = {
   update: (id: string, data: any) => api.put(`/agents/${id}`, data),
   delete: (id: string) => api.delete(`/agents/${id}`),
   generate: (data: { prompt: string; whatsapp_account?: string }) => api.post('/agents/generate', data),
-  refine: (id: string, instruction: string) => api.post(`/agents/${id}/refine`, { instruction }),
+  refine: (id: string, instruction: string, preview = true) => api.post(`/agents/${id}/refine`, { instruction, preview }),
   simulate: (id: string, data: { message: string; history: Array<{ role: string; text: string }>; found_fields: Record<string, string> }) =>
     api.post(`/agents/${id}/simulate`, data),
   toFlow: (id: string) => api.post(`/agents/${id}/to-flow`),

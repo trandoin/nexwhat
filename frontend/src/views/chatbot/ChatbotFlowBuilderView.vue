@@ -770,7 +770,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="flex flex-col h-screen bg-muted/30">
+  <div class="flex flex-col h-full overflow-hidden bg-muted/30">
     <!-- Header -->
     <header class="border-b bg-background px-4 py-3 flex-shrink-0">
       <div class="flex items-center gap-4">

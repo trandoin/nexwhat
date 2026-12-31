@@ -41,10 +41,23 @@ func (a *App) HandleIncomingMessageForAIAgent(
 			return false
 		}
 	} else {
-		// Find a live agent assigned to this WhatsApp account (or any live org agent with blank account)
-		err := a.DB.Where("organization_id = ? AND status = ? AND (whats_app_account = ? OR whats_app_account = '')",
-			orgID, "live", waAccount.Name).Order("updated_at desc").First(&agent).Error
-		if err != nil {
+		// Only auto-start an AI Agent on fresh messages if its activation_mode is explicitly "direct".
+		// By default ("chatbot"), AI Agents are triggered when a customer selects them via a Chatbot Workflow!
+		var candidates []models.AIAgent
+		if err := a.DB.Where("organization_id = ? AND status = ? AND (whats_app_account = ? OR whats_app_account = '')",
+			orgID, "live", waAccount.Name).Order("updated_at desc").Find(&candidates).Error; err != nil || len(candidates) == 0 {
+			return false
+		}
+		foundDirect := false
+		for _, cand := range candidates {
+			pb := jsonbToPlaybook(cand.Playbook)
+			if strings.EqualFold(pb.ActivationMode, "direct") {
+				agent = cand
+				foundDirect = true
+				break
+			}
+		}
+		if !foundDirect {
 			return false
 		}
 	}

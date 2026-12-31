@@ -45,10 +45,18 @@ const activeTab = ref<'for' | 'steps' | 'finds' | 'knows' | 'limits' | 'talks'>(
 const showManualEditor = ref(false)
 const rightTab = ref<'chat' | 'flow'>('chat')
 
-// "Ask for a change" AI Co-Pilot editor + live action log
+// Conversational AI Builder Co-Pilot (answers questions directly, asks approval before applying changes)
 const changeInstruction = ref('')
 const lastChangeSummary = ref('')
-const aiActionLog = ref<Array<{ instruction: string; summary: string; time: string }>>([])
+const aiActionLog = ref<Array<{
+  instruction: string
+  action: 'answer' | 'propose_change' | 'applied' | 'discarded'
+  reply: string
+  summary?: string
+  proposedPlaybook?: any
+  time: string
+}>>([])
+const isApplyingProposal = ref(false)
 
 // Live Simulator ("Try") state
 const simMessages = ref<Array<{ role: 'customer' | 'agent'; text: string; handover?: boolean; handoverReason?: string }>>([])
@@ -136,25 +144,84 @@ async function applyChangeInstruction(text?: string) {
   if (!instr || !agent.value) return
   isRefining.value = true
   try {
-    const res = await agentsService.refine(agent.value.id, instr)
+    const res = await agentsService.refine(agent.value.id, instr, true)
     const data = res.data?.data || res.data
-    if (data.agent) {
-      agent.value = data.agent
+    const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    if (data.action === 'answer') {
+      aiActionLog.value.push({
+        instruction: instr,
+        action: 'answer',
+        reply: data.reply || 'Here is how your agent is currently configured.',
+        time: now
+      })
+    } else if (data.action === 'propose_change' && data.proposed_playbook) {
+      aiActionLog.value.push({
+        instruction: instr,
+        action: 'propose_change',
+        reply: data.reply || data.summary || 'Ready to apply this update.',
+        summary: data.summary || 'Proposed playbook update',
+        proposedPlaybook: data.proposed_playbook,
+        time: now
+      })
+    } else {
+      if (data.agent) agent.value = data.agent
+      lastChangeSummary.value = data.summary || 'Playbook updated.'
+      aiActionLog.value.push({
+        instruction: instr,
+        action: 'applied',
+        reply: data.reply || lastChangeSummary.value,
+        summary: lastChangeSummary.value,
+        time: now
+      })
+      if (simMessages.value.length > 0) simStaleNotice.value = true
+      toast.success(lastChangeSummary.value)
     }
-    lastChangeSummary.value = data.summary || 'Playbook updated.'
-    aiActionLog.value.push({
-      instruction: instr,
-      summary: lastChangeSummary.value,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    })
     changeInstruction.value = ''
-    if (simMessages.value.length > 0) simStaleNotice.value = true
-    toast.success(lastChangeSummary.value)
   } catch (err: any) {
-    toast.error(err?.response?.data?.message || 'Failed to refine playbook')
+    toast.error(err?.response?.data?.message || 'Failed to get AI response')
   } finally {
     isRefining.value = false
   }
+}
+
+async function approveProposal(idx: number) {
+  const item = aiActionLog.value[idx]
+  if (!item || !item.proposedPlaybook || !agent.value || isApplyingProposal.value) return
+  isApplyingProposal.value = true
+  try {
+    const res = await agentsService.update(agent.value.id, {
+      name: agent.value.name,
+      whatsapp_account: agent.value.whatsapp_account,
+      playbook: item.proposedPlaybook,
+      knowledge_ids: agent.value.knowledge_ids || []
+    })
+    agent.value = res.data?.data || res.data
+    item.action = 'applied'
+    if (simMessages.value.length > 0) simStaleNotice.value = true
+    toast.success(item.summary || 'Change approved and applied!')
+  } catch (err: any) {
+    toast.error(err?.response?.data?.message || 'Failed to apply approved change')
+  } finally {
+    isApplyingProposal.value = false
+  }
+}
+
+function discardProposal(idx: number) {
+  const item = aiActionLog.value[idx]
+  if (item) {
+    item.action = 'discarded'
+  }
+}
+
+async function setActivationMode(mode: 'chatbot' | 'direct') {
+  if (!agent.value || !playbook.value) return
+  playbook.value.activation_mode = mode
+  await saveAgent()
+  toast.success(
+    mode === 'direct'
+      ? 'Agent set to Direct mode — it will reply to all incoming WhatsApp messages.'
+      : 'Agent bound to Chatbot mode — it starts when selected via a Chatbot Workflow.'
+  )
 }
 
 async function openVisualFlow() {
@@ -355,6 +422,32 @@ onMounted(loadStudioData)
             <span class="px-2.5 py-1 rounded-lg bg-white/[0.04] light:bg-slate-100 text-slate-300 light:text-slate-700 font-medium capitalize">
               {{ playbook.tone || 'warm' }} tone
             </span>
+            <div class="inline-flex items-center rounded-lg bg-white/[0.04] light:bg-slate-100 p-0.5 border border-white/10 light:border-slate-200" title="Choose whether this agent starts via Chatbot Workflow menu or replies directly to all messages">
+              <button
+                type="button"
+                @click="setActivationMode('chatbot')"
+                :class="[
+                  'px-2.5 py-1 rounded-md text-[11px] font-semibold transition',
+                  (playbook.activation_mode || 'chatbot') === 'chatbot'
+                    ? 'bg-[#0A4740] text-white'
+                    : 'text-slate-400 light:text-slate-600 hover:text-slate-900'
+                ]"
+              >
+                Via Chatbot
+              </button>
+              <button
+                type="button"
+                @click="setActivationMode('direct')"
+                :class="[
+                  'px-2.5 py-1 rounded-md text-[11px] font-semibold transition',
+                  playbook.activation_mode === 'direct'
+                    ? 'bg-[#0A4740] text-white'
+                    : 'text-slate-400 light:text-slate-600 hover:text-slate-900'
+                ]"
+              >
+                Direct
+              </button>
+            </div>
           </div>
 
           <Button
@@ -461,17 +554,71 @@ onMounted(loadStudioData)
               </div>
             </div>
 
-            <!-- AI Action Confirmation Bubble -->
+            <!-- AI Answer / Approval Proposal Bubble -->
             <div class="flex items-start gap-3">
-              <div class="h-8 w-8 rounded-xl bg-emerald-500/15 light:bg-emerald-50 text-emerald-400 light:text-[#0A4740] border border-emerald-500/25 light:border-emerald-200 flex items-center justify-center shrink-0 mt-0.5">
-                <CheckCircle2 class="h-4 w-4" />
+              <div
+                :class="[
+                  'h-8 w-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 border',
+                  act.action === 'applied'
+                    ? 'bg-emerald-500/15 light:bg-emerald-50 text-emerald-500 light:text-[#0A4740] border-emerald-500/25 light:border-emerald-200'
+                    : 'bg-[#0A4740] text-emerald-300 border-[#0A4740]'
+                ]"
+              >
+                <CheckCircle2 v-if="act.action === 'applied'" class="h-4 w-4" />
+                <Bot v-else class="h-4 w-4" />
               </div>
-              <div class="max-w-[85%] rounded-2xl rounded-tl-md border border-emerald-500/25 light:border-emerald-200 bg-emerald-500/10 light:bg-emerald-50/70 px-4 py-3 space-y-1">
+
+              <div
+                :class="[
+                  'max-w-[85%] rounded-2xl rounded-tl-md border px-4 py-3 space-y-2.5',
+                  act.action === 'applied'
+                    ? 'border-emerald-500/25 light:border-emerald-200 bg-emerald-500/10 light:bg-emerald-50/70'
+                    : act.action === 'propose_change'
+                      ? 'border-amber-500/30 light:border-amber-300 bg-amber-500/5 light:bg-amber-50/50'
+                      : 'border-white/[0.08] light:border-slate-200 bg-[#0d121d] light:bg-white'
+                ]"
+              >
                 <div class="flex items-center justify-between gap-3">
-                  <span class="text-[11px] font-semibold text-emerald-300 light:text-[#0A4740]">Updated agent &amp; Visual Flow</span>
+                  <span class="text-[11px] font-semibold text-emerald-300 light:text-[#0A4740]">
+                    {{
+                      act.action === 'answer'
+                        ? 'NexWhat AI'
+                        : act.action === 'propose_change'
+                          ? 'Proposed Change (Needs Approval)'
+                          : act.action === 'discarded'
+                            ? 'Proposal Discarded'
+                            : 'Approved & Updated'
+                    }}
+                  </span>
                   <span class="text-[10px] text-slate-400 light:text-slate-500">{{ act.time }}</span>
                 </div>
-                <p class="text-xs text-slate-200 light:text-slate-800 leading-relaxed">{{ act.summary }}</p>
+
+                <p class="text-xs text-slate-200 light:text-slate-800 leading-relaxed whitespace-pre-line">
+                  {{ act.reply }}
+                </p>
+
+                <!-- Approval Buttons (only shown while awaiting approval) -->
+                <div v-if="act.action === 'propose_change'" class="flex items-center gap-2 pt-1">
+                  <Button
+                    size="sm"
+                    :disabled="isApplyingProposal"
+                    class="h-8 px-3.5 rounded-lg bg-[#0A4740] hover:bg-[#0d5a51] text-white text-xs font-semibold gap-1.5"
+                    @click="approveProposal(idx)"
+                  >
+                    <Loader2 v-if="isApplyingProposal" class="h-3.5 w-3.5 animate-spin" />
+                    <CheckCircle2 v-else class="h-3.5 w-3.5" />
+                    Approve &amp; Apply
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    :disabled="isApplyingProposal"
+                    class="h-8 px-3 rounded-lg text-xs"
+                    @click="discardProposal(idx)"
+                  >
+                    Discard
+                  </Button>
+                </div>
               </div>
             </div>
           </template>

@@ -42,8 +42,9 @@ type AgentPlaybook struct {
 	Steps           []AgentPlaybookStep `json:"steps"`
 	FieldsToExtract []AgentFieldDef     `json:"fields_to_extract"`
 	Limits          []string            `json:"limits"`
-	Tone            string              `json:"tone"`         // formal, warm, casual
-	ReplyLength     string              `json:"reply_length"` // short, balanced, detailed
+	Tone            string              `json:"tone"`            // formal, warm, casual
+	ReplyLength     string              `json:"reply_length"`    // short, balanced, detailed
+	ActivationMode  string              `json:"activation_mode"` // chatbot (default: triggered via Chatbot Workflow) | direct (replies to all messages)
 	HandoverRules   []string            `json:"handover_rules"`
 	Greeting        string              `json:"greeting"`
 }
@@ -636,7 +637,7 @@ func (a *App) GenerateAIAgentFromPrompt(r *fastglue.Request) error {
 	return r.SendEnvelope(agent)
 }
 
-// RefineAIAgentPlaybook handles the "Ask for a change" natural-language playbook editor.
+// RefineAIAgentPlaybook handles the conversational AI Builder chat (answers questions directly, proposes changes for user approval before saving).
 func (a *App) RefineAIAgentPlaybook(r *fastglue.Request) error {
 	orgID, userID, err := a.getOrgAndUserID(r)
 	if err != nil {
@@ -655,6 +656,7 @@ func (a *App) RefineAIAgentPlaybook(r *fastglue.Request) error {
 
 	var req struct {
 		Instruction string `json:"instruction"`
+		Preview     bool   `json:"preview"`
 	}
 	if err := a.decodeRequest(r, &req); err != nil {
 		return nil
@@ -662,102 +664,124 @@ func (a *App) RefineAIAgentPlaybook(r *fastglue.Request) error {
 
 	instruction := strings.TrimSpace(req.Instruction)
 	if instruction == "" {
-		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, "Change instruction is required", nil, "")
+		return r.SendErrorEnvelope(fasthttp.StatusBadRequest, "Message is required", nil, "")
 	}
 
 	currentPB := jsonbToPlaybook(agent.Playbook)
+	if currentPB.ActivationMode == "" {
+		currentPB.ActivationMode = "chatbot"
+	}
 	curJSON, _ := json.Marshal(currentPB)
-	summary := "Updated playbook based on your instruction."
 
-	systemPrompt := `You update a WhatsApp AI Agent Playbook JSON based on the user's change request.
-Return STRICT JSON (no markdown) with:
+	action := "propose_change"
+	reply := ""
+	summary := "Proposed playbook update based on your request."
+	proposedPB := currentPB
+
+	systemPrompt := `You are NexWhat AI Builder Assistant helping a business owner configure or understand their WhatsApp AI Agent.
+Rules:
+1. If the user is ASKING A QUESTION (e.g. "how does it start?", "what triggers are set?", "what fields does it collect?", "explain the flow") -> set "action": "answer", answer clearly and concisely in "reply" based on the current playbook (note: activation_mode "chatbot" means it starts when handed over from a Chatbot Workflow menu/button; "direct" means it replies automatically to all incoming WhatsApp messages), and DO NOT modify the playbook.
+2. If the user is ASKING TO CHANGE, ADD, OR REMOVE something -> set "action": "propose_change", explain the exact changes you are proposing in "reply" and ask them to approve, put a short 1-sentence change summary in "summary", and return the complete updated AgentPlaybook in "playbook".
+Return STRICT JSON (no markdown):
 {
-  "summary": "Short 1-sentence confirmation of what changed",
-  "playbook": { ...the complete updated AgentPlaybook object... }
+  "action": "answer" | "propose_change",
+  "reply": "Conversational response or explanation of proposed changes",
+  "summary": "Short 1-sentence summary (for propose_change)",
+  "playbook": { ...complete AgentPlaybook object... }
 }`
-	userPrompt := fmt.Sprintf("Current Playbook:\n%s\n\nRequested Change:\n%s", string(curJSON), instruction)
+	userPrompt := fmt.Sprintf("Agent Name: %s\nStatus: %s\nCurrent Playbook:\n%s\n\nUser Message:\n%s", agent.Name, agent.Status, string(curJSON), instruction)
 
 	if llmResp, llmErr := a.callAgentLLM(r.RequestCtx, orgID, systemPrompt, userPrompt, true); llmErr == nil {
 		var parsed struct {
+			Action   string        `json:"action"`
+			Reply    string        `json:"reply"`
 			Summary  string        `json:"summary"`
 			Playbook AgentPlaybook `json:"playbook"`
 		}
-		if json.Unmarshal([]byte(extractJSONBlock(llmResp)), &parsed) == nil && len(parsed.Playbook.Steps) > 0 {
-			currentPB = parsed.Playbook
-			if parsed.Summary != "" {
-				summary = parsed.Summary
+		if json.Unmarshal([]byte(extractJSONBlock(llmResp)), &parsed) == nil {
+			if strings.EqualFold(parsed.Action, "answer") {
+				action = "answer"
+				reply = strings.TrimSpace(parsed.Reply)
+				if reply == "" {
+					reply = "Here is how your agent is currently configured."
+				}
+			} else if len(parsed.Playbook.Steps) > 0 {
+				action = "propose_change"
+				proposedPB = parsed.Playbook
+				if proposedPB.ActivationMode == "" {
+					proposedPB.ActivationMode = currentPB.ActivationMode
+				}
+				if parsed.Summary != "" {
+					summary = parsed.Summary
+				}
+				reply = strings.TrimSpace(parsed.Reply)
+				if reply == "" {
+					reply = summary
+				}
 			}
 		}
 	} else {
-		// Smart deterministic fallback when no LLM API key is configured yet
+		// Deterministic fallback when LLM is unavailable
 		lower := strings.ToLower(instruction)
-		if strings.Contains(lower, "short") {
-			currentPB.ReplyLength = "short"
-			summary = "Updated reply style to Short."
+		isQuestion := strings.HasSuffix(lower, "?") ||
+			strings.HasPrefix(lower, "how ") ||
+			strings.HasPrefix(lower, "what ") ||
+			strings.HasPrefix(lower, "why ") ||
+			strings.HasPrefix(lower, "when ") ||
+			strings.HasPrefix(lower, "does ") ||
+			strings.HasPrefix(lower, "can ")
+		if isQuestion {
+			action = "answer"
+			if currentPB.ActivationMode == "direct" {
+				reply = fmt.Sprintf("%s is set to Direct mode — it automatically replies to incoming WhatsApp messages. You can switch it to 'Via Chatbot' in the top bar so it only starts when a customer chooses it in a Chatbot Workflow.", agent.Name)
+			} else {
+				reply = fmt.Sprintf("%s is bound to Chatbot mode — it starts when a customer selects it or reaches a 'Transfer to AI Agent' step in your Chatbot Workflow. You can also switch it to 'Direct' mode in the top bar if you want it to reply to all messages directly.", agent.Name)
+			}
+		} else {
+			if strings.Contains(lower, "short") {
+				proposedPB.ReplyLength = "short"
+				summary = "Update reply length to Short."
+			}
+			if strings.Contains(lower, "formal") {
+				proposedPB.Tone = "formal"
+				summary = "Update tone to Formal."
+			} else if strings.Contains(lower, "casual") {
+				proposedPB.Tone = "casual"
+				summary = "Update tone to Casual."
+			}
+			if strings.Contains(lower, "direct") {
+				proposedPB.ActivationMode = "direct"
+				summary = "Switch agent activation mode to Direct (all messages)."
+			} else if strings.Contains(lower, "chatbot") || strings.Contains(lower, "workflow") {
+				proposedPB.ActivationMode = "chatbot"
+				summary = "Bind agent activation mode to Chatbot Workflows."
+			}
+			reply = "I've prepared this update: " + summary + " Click Approve & Apply to save it."
 		}
-		if strings.Contains(lower, "formal") {
-			currentPB.Tone = "formal"
-			summary = "Updated tone to Formal."
-		} else if strings.Contains(lower, "casual") {
-			currentPB.Tone = "casual"
-			summary = "Updated tone to Casual."
-		}
-		// Detect comma-separated fields to collect (e.g. "customer name, mobile, email, address")
-		if strings.Contains(lower, "email") || strings.Contains(lower, "address") || strings.Contains(lower, "phone") || strings.Contains(lower, "mobile") || strings.Contains(lower, "product") || strings.Contains(lower, "pincode") {
-			existingKeys := map[string]bool{}
-			for _, f := range currentPB.FieldsToExtract {
-				existingKeys[f.Key] = true
-			}
-			addField := func(key, label, ftype, hint string) {
-				if !existingKeys[key] {
-					currentPB.FieldsToExtract = append(currentPB.FieldsToExtract, AgentFieldDef{
-						Key: key, Label: label, Type: ftype, PromptHint: hint, Required: true,
-					})
-					existingKeys[key] = true
-				}
-			}
-			if strings.Contains(lower, "email") {
-				addField("email", "Email", "email", "What is your email address?")
-			}
-			if strings.Contains(lower, "address") {
-				addField("address", "Delivery Address", "text", "What is your delivery address?")
-			}
-			if strings.Contains(lower, "mobile") || strings.Contains(lower, "phone") {
-				addField("mobile_number", "Mobile Number", "phone", "What is your mobile number?")
-			}
-			if strings.Contains(lower, "product") {
-				addField("product_info", "Product Information", "text", "Which product are you looking for?")
-			}
-			if strings.Contains(lower, "pincode") {
-				addField("pincode", "Pincode", "text", "What is your delivery pincode?")
-			}
-			// Also sync the "ask" step so the Steps tab immediately reflects the new fields
-			var labels []string
-			for _, f := range currentPB.FieldsToExtract {
-				labels = append(labels, f.Label)
-			}
-			for i := range currentPB.Steps {
-				if currentPB.Steps[i].Kind == "ask" {
-					currentPB.Steps[i].Title = "Collect key details: " + strings.Join(labels, ", ")
-					break
-				}
-			}
-			summary = "Added new fields to collect and synced Step 2."
-		}
-		if strings.Contains(lower, "never") || strings.Contains(lower, "don't") || strings.Contains(lower, "do not") || strings.Contains(lower, "discount") {
-			currentPB.Limits = append(currentPB.Limits, instruction)
-			summary = "Added rule to Limits."
-		}
-		if strings.Contains(lower, "never") || strings.Contains(lower, "don't") || strings.Contains(lower, "do not") {
-			currentPB.Limits = append(currentPB.Limits, instruction)
-			summary = "Added new guardrail limit to the playbook."
-		}
+	}
+
+	// Answer-only turn OR preview-before-approval turn: DO NOT mutate DB
+	if action == "answer" {
+		return r.SendEnvelope(map[string]any{
+			"action": "answer",
+			"reply":  reply,
+			"agent":  agent,
+		})
+	}
+	if req.Preview {
+		return r.SendEnvelope(map[string]any{
+			"action":            "propose_change",
+			"reply":             reply,
+			"summary":           summary,
+			"proposed_playbook": proposedPB,
+			"agent":             agent,
+		})
 	}
 
 	newVersion := agent.Version + 1
 	updates := map[string]any{
-		"playbook":      playbookToJSONB(currentPB),
-		"goal":          currentPB.Goal,
+		"playbook":      playbookToJSONB(proposedPB),
+		"goal":          proposedPB.Goal,
 		"version":       newVersion,
 		"updated_by_id": userID,
 	}
@@ -767,6 +791,8 @@ Return STRICT JSON (no markdown) with:
 	_ = a.DB.Where("id = ?", id).First(agent)
 
 	return r.SendEnvelope(map[string]any{
+		"action":  "applied",
+		"reply":   reply,
 		"summary": summary,
 		"agent":   agent,
 	})
