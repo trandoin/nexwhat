@@ -480,50 +480,38 @@ const filteredAssignableUsers = computed(() => {
 })
 
 // Fetch contacts on mount (WebSocket is connected in AppLayout)
-onMounted(async () => {
+onMounted(() => {
   // Ensure auth session is restored
   if (!authStore.isAuthenticated) {
     authStore.restoreSession()
   }
 
-  await contactsStore.fetchContacts()
+  // Render cached contacts immediately (0ms), refresh in background without blocking first paint
+  const contactsPromise = contactsStore.fetchContacts().catch(() => {})
 
-  // Setup infinite scroll for contacts list
-  await nextTick()
-  contactsScroll.setup()
+  nextTick(() => {
+    contactsScroll.setup()
+  })
 
-  // Fetch transfers to track active transfers
-  transfersStore.fetchTransfers({ status: 'active' })
-
-  // Fetch users if can assign contacts
-  if (canAssignContacts.value) {
-    usersStore.fetchUsers().catch(() => {
-      // Silently fail if user list can't be loaded
+  if (contactId.value) {
+    contactsPromise.then(() => {
+      if (contactId.value) selectContact(contactId.value)
     })
   }
 
-  // Fetch custom actions for admins/managers
-  if (canAssignContacts.value) {
-    fetchCustomActions()
-  }
-
-  // Fetch org-level WhatsApp accounts for account tabs
-  try {
-    const res = await accountsService.list()
-    orgAccounts.value = res.data.data?.accounts || []
-  } catch {
-    orgAccounts.value = []
-  }
-
-  // Fetch available tags for filtering (if not already loaded)
-  loadAgentConversations()
-  if (tagsStore.tags.length === 0) {
-    tagsStore.fetchTags().catch(() => {})
-  }
-
-  if (contactId.value) {
-    await selectContact(contactId.value)
-  }
+  // Load secondary inbox metadata non-blocking in parallel so page opens immediately
+  Promise.allSettled([
+    transfersStore.fetchTransfers({ status: 'active' }),
+    canAssignContacts.value ? usersStore.fetchUsers() : Promise.resolve(),
+    canAssignContacts.value ? fetchCustomActions() : Promise.resolve(),
+    accountsService.list().then((res) => {
+      orgAccounts.value = res.data.data?.accounts || []
+    }).catch(() => {
+      orgAccounts.value = []
+    }),
+    loadAgentConversations(),
+    tagsStore.tags.length === 0 ? tagsStore.fetchTags() : Promise.resolve()
+  ])
 
   // Auto-scroll to the unread divider and mark messages read when the agent
   // returns — covers both tab-switch (visibilitychange) and OS window focus
@@ -2612,6 +2600,7 @@ async function sendMediaMessage() {
                     </PopoverTrigger>
                     <PopoverContent side="top" align="start" class="w-auto p-0">
                       <EmojiPicker
+                        v-if="emojiPickerOpen"
                         :native="true"
                         :disable-skin-tones="true"
                         :theme="isDark ? 'dark' : 'light'"

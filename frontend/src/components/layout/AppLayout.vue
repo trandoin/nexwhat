@@ -65,6 +65,13 @@ onMounted(async () => {
     if (authStore.hasActivePlan) {
       contactsStore.fetchContacts()
 
+      // Prefetch heaviest views in the background so clicking Conversations / AI Agents / Knowledge Base is 0ms instant
+      setTimeout(() => {
+        import('@/views/chat/ChatView.vue').catch(() => {})
+        import('@/views/agents/AgentsView.vue').catch(() => {})
+        import('@/views/agents/KnowledgeBaseView.vue').catch(() => {})
+      }, 600)
+
       wsService.connect(async () => {
         try {
           const resp = await authService.getWSToken()
