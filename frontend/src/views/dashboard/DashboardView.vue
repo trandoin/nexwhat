@@ -850,15 +850,15 @@ onMounted(() => {
         </div>
 
         <!-- Primary Quick Actions + Time Range Filter -->
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2.5">
           <RouterLink to="/agents">
-            <Button variant="outline" size="sm" class="bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20 light:bg-emerald-50 light:border-emerald-200 light:text-[#0A4740] light:hover:bg-emerald-100 text-xs gap-1.5">
+            <Button variant="outline" class="h-10 px-4 rounded-xl bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20 light:bg-emerald-50 light:border-emerald-300 light:text-[#0A4740] light:hover:bg-emerald-100 text-sm font-semibold gap-2">
               Build an Agent
             </Button>
           </RouterLink>
           <RouterLink to="/campaigns/new">
-            <Button size="sm" class="bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs gap-1.5">
-              <Megaphone class="h-3.5 w-3.5" />
+            <Button class="h-10 px-4 rounded-xl bg-[#0A4740] hover:bg-[#0d5a51] text-white font-semibold text-sm gap-2 shadow-sm">
+              <Megaphone class="h-4 w-4" />
               New Campaign
             </Button>
           </RouterLink>
@@ -962,34 +962,34 @@ onMounted(() => {
               <button
                 type="button"
                 @click="isSendTestModalOpen = true"
-                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-bold text-xs shadow-lg shadow-emerald-500/20 hover:brightness-110 active:scale-95 transition-all cursor-pointer"
+                class="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs shadow-sm active:scale-95 transition-all cursor-pointer"
               >
-                <Zap class="h-3.5 w-3.5" />
+                <Zap class="h-4 w-4" />
                 <span>Send Test Message</span>
               </button>
 
               <RouterLink
                 to="/chat"
-                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.12] text-white text-xs font-semibold border border-white/10 transition-all"
+                class="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold border border-white/25 transition-all"
               >
-                <MessageSquare class="h-3.5 w-3.5 text-emerald-400" />
+                <MessageSquare class="h-4 w-4 text-emerald-300" />
                 <span>Live Inbox</span>
               </RouterLink>
 
               <RouterLink
                 to="/campaigns"
-                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.12] text-white text-xs font-semibold border border-white/10 transition-all"
+                class="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold border border-white/25 transition-all"
               >
-                <Send class="h-3.5 w-3.5 text-teal-400" />
+                <Send class="h-4 w-4 text-emerald-300" />
                 <span>New Broadcast</span>
               </RouterLink>
 
               <RouterLink
                 to="/settings/accounts"
-                class="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.06] text-slate-400 hover:text-white text-xs border border-white/[0.06] transition-all"
+                class="inline-flex items-center justify-center h-10 w-10 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 transition-all"
                 title="Account Settings"
               >
-                <Settings class="h-3.5 w-3.5" />
+                <Settings class="h-4 w-4 text-white" />
               </RouterLink>
             </div>
           </div>
