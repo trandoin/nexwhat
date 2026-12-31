@@ -20,7 +20,10 @@ import {
   Play,
   BookOpen,
   Save,
-  ShieldAlert
+  ShieldAlert,
+  MessageSquare,
+  ArrowDown,
+  ShieldCheck
 } from 'lucide-vue-next'
 
 const route = useRoute()
@@ -37,10 +40,12 @@ const agent = ref<any>(null)
 const accounts = ref<Array<{ id: string; name: string }>>([])
 const knowledgeList = ref<Array<{ id: string; name: string; description?: string }>>([])
 const activeTab = ref<'for' | 'steps' | 'finds' | 'knows' | 'limits' | 'talks'>('steps')
+const rightTab = ref<'chat' | 'flow'>('chat')
 
-// "Ask for a change" natural-language editor
+// "Ask for a change" AI Co-Pilot editor + live action log
 const changeInstruction = ref('')
 const lastChangeSummary = ref('')
+const aiActionLog = ref<Array<{ instruction: string; summary: string; time: string }>>([])
 
 // Live Simulator ("Try") state
 const simMessages = ref<Array<{ role: 'customer' | 'agent'; text: string; handover?: boolean; handoverReason?: string }>>([])
@@ -133,6 +138,12 @@ async function applyChangeInstruction(text?: string) {
       agent.value = data.agent
     }
     lastChangeSummary.value = data.summary || 'Playbook updated.'
+    aiActionLog.value.unshift({
+      instruction: instr,
+      summary: lastChangeSummary.value,
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    })
+    if (aiActionLog.value.length > 4) aiActionLog.value.pop()
     changeInstruction.value = ''
     if (simMessages.value.length > 0) simStaleNotice.value = true
     toast.success(lastChangeSummary.value)
@@ -263,22 +274,22 @@ onMounted(loadStudioData)
     Loading Agent Studio...
   </div>
 
-  <div v-else-if="agent && playbook" class="flex flex-col h-full bg-[#080c14] text-slate-100">
+  <div v-else-if="agent && playbook" class="flex flex-col h-full bg-[#080c14] light:bg-[#f5f8fa] text-slate-100 light:text-slate-900">
     <!-- Top Studio Header -->
-    <header class="shrink-0 h-14 px-4 sm:px-6 border-b border-white/[0.08] flex items-center justify-between gap-3 bg-[#0c0e14]">
+    <header class="shrink-0 h-16 px-4 sm:px-6 border-b border-white/[0.08] light:border-slate-200 flex items-center justify-between gap-3 bg-[#0d121d] light:bg-white">
       <div class="flex items-center gap-3 min-w-0">
-        <Button variant="ghost" size="icon" class="h-8 w-8 text-slate-400 hover:text-white" @click="router.push('/agents')">
+        <Button variant="ghost" size="icon" class="h-9 w-9 text-slate-400 hover:text-white light:text-slate-500 light:hover:text-slate-900" @click="router.push('/agents')">
           <ArrowLeft class="h-4 w-4" />
         </Button>
-        <div class="h-8 w-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
+        <div class="h-9 w-9 rounded-xl bg-[#0A4740] text-emerald-300 flex items-center justify-center shrink-0">
           <Bot class="h-4 w-4" />
         </div>
         <div class="min-w-0">
           <input
             v-model="agent.name"
-            class="bg-transparent text-sm sm:text-base font-bold text-white focus:outline-none focus:border-b border-emerald-500/60 truncate"
+            class="bg-transparent text-sm sm:text-base font-bold text-white light:text-slate-900 focus:outline-none focus:border-b border-emerald-500/60 truncate !min-h-0 !border-0 !bg-transparent !px-0"
           />
-          <div class="text-[11px] text-slate-400 flex items-center gap-2">
+          <div class="text-[11px] text-slate-400 light:text-slate-500 flex items-center gap-2">
             <span class="capitalize">{{ agent.status }}</span>
             <span>•</span>
             <span>v{{ agent.version }}</span>
@@ -290,7 +301,7 @@ onMounted(loadStudioData)
         <select
           v-if="accounts.length > 0"
           v-model="agent.whatsapp_account"
-          class="hidden md:block h-8 rounded-lg bg-white/[0.04] border border-white/10 px-2.5 text-xs text-slate-200 focus:outline-none"
+          class="hidden md:block h-9 rounded-xl bg-white/[0.04] border border-white/10 light:bg-white light:border-slate-300 px-3 text-xs text-slate-200 light:text-slate-800 focus:outline-none"
         >
           <option value="">All WhatsApp Lines</option>
           <option v-for="acc in accounts" :key="acc.id" :value="acc.name">{{ acc.name }}</option>
@@ -299,20 +310,8 @@ onMounted(loadStudioData)
         <Button
           variant="outline"
           size="sm"
-          :disabled="isConvertingFlow"
-          class="h-8 text-xs border-white/10 hover:bg-white/10 gap-1.5"
-          @click="openVisualFlow"
-        >
-          <Loader2 v-if="isConvertingFlow" class="h-3.5 w-3.5 animate-spin" />
-          <Workflow v-else class="h-3.5 w-3.5 text-emerald-400" />
-          See the Flow
-        </Button>
-
-        <Button
-          variant="outline"
-          size="sm"
           :disabled="isSaving"
-          class="h-8 text-xs border-white/10 hover:bg-white/10 gap-1.5"
+          class="h-9 px-3.5 rounded-xl text-xs gap-1.5"
           @click="saveAgent()"
         >
           <Save class="h-3.5 w-3.5" />
@@ -322,21 +321,20 @@ onMounted(loadStudioData)
         <Button
           size="sm"
           :disabled="isSaving"
-          class="h-8 text-xs bg-emerald-500 hover:bg-emerald-400 text-black font-bold gap-1.5"
+          class="h-9 px-4 rounded-xl bg-[#0A4740] hover:bg-[#0d5a51] text-white font-semibold text-xs gap-1.5"
           @click="saveAgent(agent.status === 'live' ? 'paused' : 'live')"
         >
-          <Sparkles class="h-3.5 w-3.5" />
           {{ agent.status === 'live' ? 'Pause Agent' : 'Save & Go Live' }}
         </Button>
       </div>
     </header>
 
-    <!-- Split Workspace: Playbook Editor (Left) + Live WhatsApp Simulator (Right) -->
+    <!-- Split Workspace: Playbook + AI Co-Pilot (Left) + Live Chat / Visual Flow Tabs (Right) -->
     <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
-      <!-- Left: Playbook + Ask for a Change -->
-      <div class="lg:col-span-7 flex flex-col border-r border-white/[0.08] overflow-hidden">
+      <!-- Left: Playbook + AI Co-Pilot Assistant -->
+      <div class="lg:col-span-7 flex flex-col border-r border-white/[0.08] light:border-slate-200 bg-[#080c14] light:bg-[#f5f8fa] overflow-hidden">
         <!-- Playbook Section Tabs -->
-        <div class="shrink-0 px-6 pt-4 pb-2 border-b border-white/[0.06] flex items-center gap-1 overflow-x-auto">
+        <div class="shrink-0 px-6 py-3 border-b border-white/[0.06] light:border-slate-200 bg-[#0d121d]/60 light:bg-white flex items-center gap-1.5 overflow-x-auto">
           <button
             v-for="tab in [
               { id: 'for', label: 'For' },
@@ -349,10 +347,10 @@ onMounted(loadStudioData)
             :key="tab.id"
             @click="activeTab = tab.id as any"
             :class="[
-              'px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors',
+              'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors',
               activeTab === tab.id
-                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                : 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
+                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 light:bg-emerald-50 light:text-[#0A4740] light:border-emerald-300'
+                : 'text-slate-400 hover:text-white hover:bg-white/[0.04] light:text-slate-600 light:hover:text-slate-900 light:hover:bg-slate-100'
             ]"
           >
             {{ tab.label }}
@@ -363,20 +361,20 @@ onMounted(loadStudioData)
         <div class="flex-1 overflow-y-auto p-6 space-y-5">
           <!-- FOR -->
           <div v-if="activeTab === 'for'" class="space-y-4">
-            <div>
-              <label class="text-xs font-semibold text-slate-400 uppercase tracking-wider">What it's for</label>
+            <div class="rounded-2xl border border-white/[0.08] light:border-slate-200 bg-[#0d121d] light:bg-white p-4 space-y-2">
+              <label class="text-xs font-semibold text-slate-400 light:text-slate-600 uppercase tracking-wider">What it's for</label>
               <textarea
                 v-model="playbook.goal"
                 rows="3"
-                class="mt-1.5 w-full rounded-xl bg-white/[0.03] border border-white/10 p-3 text-sm text-white focus:outline-none focus:border-emerald-500/50"
+                class="w-full rounded-xl bg-white/[0.03] border border-white/10 light:bg-white light:border-slate-300 p-3 text-sm text-white light:text-slate-900 focus:outline-none focus:border-emerald-500"
               />
             </div>
-            <div>
-              <label class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Opening Greeting</label>
+            <div class="rounded-2xl border border-white/[0.08] light:border-slate-200 bg-[#0d121d] light:bg-white p-4 space-y-2">
+              <label class="text-xs font-semibold text-slate-400 light:text-slate-600 uppercase tracking-wider">Opening Greeting</label>
               <textarea
                 v-model="playbook.greeting"
                 rows="2"
-                class="mt-1.5 w-full rounded-xl bg-white/[0.03] border border-white/10 p-3 text-sm text-white focus:outline-none focus:border-emerald-500/50"
+                class="w-full rounded-xl bg-white/[0.03] border border-white/10 light:bg-white light:border-slate-300 p-3 text-sm text-white light:text-slate-900 focus:outline-none focus:border-emerald-500"
               />
             </div>
           </div>
@@ -384,23 +382,23 @@ onMounted(loadStudioData)
           <!-- STEPS -->
           <div v-else-if="activeTab === 'steps'" class="space-y-3">
             <div class="flex items-center justify-between">
-              <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Steps it follows</span>
-              <Button variant="ghost" size="sm" class="h-7 text-xs text-emerald-400 hover:text-emerald-300 gap-1" @click="addStep">
+              <span class="text-xs font-semibold text-slate-400 light:text-slate-600 uppercase tracking-wider">Steps it follows</span>
+              <Button variant="ghost" size="sm" class="h-8 text-xs text-emerald-400 light:text-[#0A4740] hover:bg-emerald-500/10 gap-1" @click="addStep">
                 <Plus class="h-3.5 w-3.5" /> Add Step
               </Button>
             </div>
             <div
               v-for="(step, idx) in playbook.steps"
               :key="step.id || idx"
-              class="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3.5 space-y-2"
+              class="rounded-2xl border border-white/[0.08] bg-[#0d121d] light:bg-white light:border-slate-200 light:shadow-sm p-4 space-y-2.5"
             >
               <div class="flex items-center gap-2">
-                <span class="h-5 w-5 rounded-md bg-white/10 text-[11px] font-bold flex items-center justify-center text-slate-300">
+                <span class="h-6 w-6 rounded-lg bg-emerald-500/15 light:bg-[#0A4740] text-[11px] font-bold flex items-center justify-center text-emerald-300 light:text-white shrink-0">
                   {{ idx + 1 }}
                 </span>
                 <select
                   v-model="step.kind"
-                  class="rounded-md bg-black/50 border border-white/10 px-2 py-1 text-[11px] text-emerald-300 font-semibold"
+                  class="h-9 rounded-xl bg-black/50 border border-white/10 light:bg-slate-50 light:border-slate-300 px-3 text-xs text-emerald-300 light:text-[#0A4740] font-semibold"
                 >
                   <option value="do">Does</option>
                   <option value="ask">Asks</option>
@@ -411,7 +409,7 @@ onMounted(loadStudioData)
                   v-if="step.kind === 'conditional' || step.kind === 'handover'"
                   v-model="step.condition"
                   placeholder="Condition (e.g. customer asks for discount)"
-                  class="h-7 text-xs bg-black/40 border-white/10 flex-1"
+                  class="h-9 text-xs flex-1"
                 />
                 <Button variant="ghost" size="icon" class="h-7 w-7 text-slate-500 hover:text-rose-400 ml-auto" @click="removeStep(idx)">
                   <Trash2 class="h-3.5 w-3.5" />
@@ -559,15 +557,27 @@ onMounted(loadStudioData)
           </div>
         </div>
 
-        <!-- Sticky Bottom: "Ask for a change" Natural Language Playbook Editor -->
-        <div class="shrink-0 p-4 border-t border-white/[0.08] bg-[#0d1017] space-y-2.5">
+        <!-- Sticky Bottom: AI Builder Assistant (Updates Playbook & Visual Flow live) -->
+        <div class="shrink-0 p-4 border-t border-white/[0.08] light:border-slate-200 bg-[#0d121d] light:bg-white space-y-2.5">
+          <!-- Live AI Action Feed -->
+          <div v-if="aiActionLog.length > 0" class="space-y-1 max-h-20 overflow-y-auto">
+            <div
+              v-for="(act, idx) in aiActionLog.slice(0, 2)"
+              :key="idx"
+              class="flex items-center justify-between gap-2 text-[11px] px-2.5 py-1 rounded-lg bg-emerald-500/10 light:bg-emerald-50 border border-emerald-500/20 light:border-emerald-200 text-emerald-300 light:text-[#0A4740]"
+            >
+              <span class="truncate"><strong>AI updated flow:</strong> {{ act.summary }}</span>
+              <span class="font-mono text-[10px] opacity-75 shrink-0">{{ act.time }}</span>
+            </div>
+          </div>
+
           <div class="flex items-center gap-1.5 flex-wrap">
-            <span class="text-[11px] font-semibold text-slate-400 mr-1">Ask for a change:</span>
+            <span class="text-[11px] font-semibold text-slate-400 light:text-slate-600 mr-1">AI Assistant:</span>
             <button
               v-for="chip in quickChangeChips"
               :key="chip"
               type="button"
-              class="text-[11px] px-2.5 py-1 rounded-full bg-white/[0.04] hover:bg-emerald-500/15 hover:text-emerald-300 border border-white/[0.08] text-slate-300 transition-colors"
+              class="text-[11px] px-2.5 py-1 rounded-full bg-white/[0.04] hover:bg-emerald-500/15 hover:text-emerald-300 border border-white/[0.08] text-slate-300 light:bg-slate-100 light:border-slate-200 light:text-slate-700 light:hover:bg-emerald-50 light:hover:border-emerald-300 light:hover:text-[#0A4740] transition-colors"
               @click="applyChangeInstruction(chip)"
             >
               {{ chip }}
@@ -576,107 +586,221 @@ onMounted(loadStudioData)
           <form class="flex items-center gap-2" @submit.prevent="applyChangeInstruction()">
             <Input
               v-model="changeInstruction"
-              placeholder="Say what to change, in your words (e.g. 'also collect pincode and product size')..."
-              class="h-9 text-xs bg-black/50 border-white/10 text-white"
+              placeholder="Tell NexWhat AI what to change (e.g. 'also collect pincode and product size')..."
+              class="h-10 text-sm"
             />
-              <Button type="submit" size="sm" :disabled="isRefining || !changeInstruction.trim()" class="h-9 px-4 bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs gap-1">
-                <Loader2 v-if="isRefining" class="h-3.5 w-3.5 animate-spin" />
-                Update
-              </Button>
+            <Button type="submit" size="sm" :disabled="isRefining || !changeInstruction.trim()" class="h-10 px-5 rounded-xl bg-[#0A4740] hover:bg-[#0d5a51] text-white font-semibold text-xs gap-1.5 shrink-0">
+              <Loader2 v-if="isRefining" class="h-3.5 w-3.5 animate-spin" />
+              {{ isRefining ? 'Updating...' : 'Apply' }}
+            </Button>
           </form>
         </div>
       </div>
 
-      <!-- Right: Live WhatsApp Simulator ("Try") -->
-      <div class="lg:col-span-5 flex flex-col bg-[#080a0f] overflow-hidden">
-        <div class="shrink-0 px-4 py-3 border-b border-white/[0.08] flex items-center justify-between">
-          <div class="flex items-center gap-2">
-            <span class="h-2 w-2 rounded-full bg-emerald-400" />
-            <span class="text-xs font-bold text-white">Try Agent (Live Sandbox)</span>
+      <!-- Right: 2 Live Tabs — Live Chat Sandbox + Auto-Updating Visual Flow -->
+      <div class="lg:col-span-5 flex flex-col bg-[#080a0f] light:bg-white overflow-hidden">
+        <!-- Right Panel Tab Header -->
+        <div class="shrink-0 px-4 py-2.5 border-b border-white/[0.08] light:border-slate-200 bg-[#0d121d] light:bg-white flex items-center justify-between gap-2">
+          <div class="inline-flex rounded-xl bg-white/[0.04] light:bg-slate-100 p-1 border border-white/[0.08] light:border-slate-200">
+            <button
+              type="button"
+              @click="rightTab = 'chat'"
+              :class="[
+                'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all',
+                rightTab === 'chat'
+                  ? 'bg-emerald-500/20 text-emerald-300 light:bg-white light:text-[#0A4740] light:shadow-sm'
+                  : 'text-slate-400 hover:text-white light:text-slate-600 light:hover:text-slate-900'
+              ]"
+            >
+              <MessageSquare class="h-3.5 w-3.5" />
+              Live Chat
+            </button>
+            <button
+              type="button"
+              @click="rightTab = 'flow'"
+              :class="[
+                'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all',
+                rightTab === 'flow'
+                  ? 'bg-emerald-500/20 text-emerald-300 light:bg-white light:text-[#0A4740] light:shadow-sm'
+                  : 'text-slate-400 hover:text-white light:text-slate-600 light:hover:text-slate-900'
+              ]"
+            >
+              <Workflow class="h-3.5 w-3.5" />
+              Visual Flow
+              <span class="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-emerald-500/20 text-emerald-300 light:bg-emerald-100 light:text-[#0A4740]">
+                {{ playbook.steps.length }}
+              </span>
+            </button>
           </div>
-          <div class="flex items-center gap-1.5">
-            <Button variant="outline" size="sm" class="h-7 text-[11px] border-white/10 gap-1" @click="playOutDemo">
-              <Play class="h-3 w-3 text-emerald-400" /> Play it out
+
+          <div v-if="rightTab === 'chat'" class="flex items-center gap-1.5">
+            <Button variant="outline" size="sm" class="h-8 text-[11px] gap-1" @click="playOutDemo">
+              <Play class="h-3 w-3 text-emerald-500" /> Play it out
             </Button>
-            <Button variant="ghost" size="icon" class="h-7 w-7 text-slate-400 hover:text-white" title="Reset chat" @click="resetSimulator">
+            <Button variant="ghost" size="icon" class="h-8 w-8 text-slate-400 hover:text-white light:hover:text-slate-900" title="Reset chat" @click="resetSimulator">
               <RotateCcw class="h-3.5 w-3.5" />
             </Button>
           </div>
-        </div>
-
-        <!-- Live "Found so far" Extraction Bar -->
-        <div class="shrink-0 px-4 py-2.5 border-b border-white/[0.06] bg-white/[0.015] flex items-center gap-1.5 flex-wrap">
-          <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mr-1">Found so far:</span>
-          <span
-            v-for="field in playbook.fields_to_extract"
-            :key="field.key"
-            :class="[
-              'text-[11px] px-2 py-0.5 rounded-full border flex items-center gap-1',
-              foundFields[field.key]
-                ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300 font-semibold'
-                : 'bg-white/[0.03] border-white/[0.08] text-slate-500'
-            ]"
-          >
-            <CheckCircle2 v-if="foundFields[field.key]" class="h-3 w-3 text-emerald-400" />
-            <span>{{ field.label }}<template v-if="foundFields[field.key]">: {{ foundFields[field.key] }}</template></span>
-          </span>
-        </div>
-
-        <!-- Stale Playbook Notice -->
-        <div v-if="simStaleNotice" class="mx-4 mt-3 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 flex items-center justify-between gap-2">
-          <span>Playbook changed since this test started.</span>
-          <button class="underline font-bold text-amber-300" @click="resetSimulator">Start again</button>
-        </div>
-
-        <!-- Chat Bubbles -->
-        <div class="flex-1 overflow-y-auto p-4 space-y-3">
-          <div v-if="simMessages.length === 0" class="h-full flex flex-col items-center justify-center text-center px-6 text-slate-500 space-y-2">
-            <Bot class="h-8 w-8 text-emerald-500/40" />
-            <div class="text-xs font-semibold text-slate-300">You're the customer</div>
-            <p class="text-[11px]">Send a WhatsApp message below (or click <strong>Play it out</strong>) to test how {{ agent.name }} replies and extracts fields.</p>
+          <div v-else class="flex items-center gap-1.5">
+            <Button variant="outline" size="sm" :disabled="isConvertingFlow" class="h-8 text-[11px] gap-1.5" @click="openVisualFlow">
+              <Loader2 v-if="isConvertingFlow" class="h-3 w-3 animate-spin" />
+              <Workflow v-else class="h-3 w-3 text-emerald-600" />
+              Open Full Editor
+            </Button>
           </div>
+        </div>
 
-          <template v-for="(m, i) in simMessages" :key="i">
-            <div
+        <!-- TAB 1: LIVE CHAT SANDBOX -->
+        <template v-if="rightTab === 'chat'">
+          <!-- Live "Found so far" Extraction Bar -->
+          <div class="shrink-0 px-4 py-2.5 border-b border-white/[0.06] light:border-slate-200 bg-white/[0.015] light:bg-slate-50 flex items-center gap-1.5 flex-wrap">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mr-1">Found so far:</span>
+            <span
+              v-for="field in playbook.fields_to_extract"
+              :key="field.key"
               :class="[
-                'max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed',
-                m.role === 'customer'
-                  ? 'ml-auto bg-emerald-600/30 border border-emerald-500/30 text-white rounded-tr-none'
-                  : 'bg-white/[0.06] border border-white/[0.08] text-slate-200 rounded-tl-none'
+                'text-[11px] px-2.5 py-0.5 rounded-full border flex items-center gap-1',
+                foundFields[field.key]
+                  ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300 light:bg-emerald-50 light:border-emerald-300 light:text-[#0A4740] font-semibold'
+                  : 'bg-white/[0.03] border-white/[0.08] text-slate-500 light:bg-white light:border-slate-200 light:text-slate-500'
               ]"
             >
-              <div v-if="m.role === 'agent'" class="text-[10px] font-bold text-emerald-400 mb-1 flex items-center gap-1">
-                <Bot class="h-3 w-3" /> Agent
+              <CheckCircle2 v-if="foundFields[field.key]" class="h-3 w-3 text-emerald-500" />
+              <span>{{ field.label }}<template v-if="foundFields[field.key]">: {{ foundFields[field.key] }}</template></span>
+            </span>
+          </div>
+
+          <!-- Stale Playbook Notice -->
+          <div v-if="simStaleNotice" class="mx-4 mt-3 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 light:text-amber-800 flex items-center justify-between gap-2">
+            <span>Playbook changed since this test started.</span>
+            <button class="underline font-bold" @click="resetSimulator">Start again</button>
+          </div>
+
+          <!-- Chat Bubbles -->
+          <div class="flex-1 overflow-y-auto p-4 space-y-3 bg-[#080a0f] light:bg-[#F2F6F5]">
+            <div v-if="simMessages.length === 0" class="h-full flex flex-col items-center justify-center text-center px-6 text-slate-500 space-y-2">
+              <div class="h-12 w-12 rounded-2xl bg-[#0A4740]/15 light:bg-emerald-100 flex items-center justify-center text-emerald-500 light:text-[#0A4740]">
+                <Bot class="h-6 w-6" />
               </div>
-              {{ m.text }}
+              <div class="text-sm font-semibold text-slate-200 light:text-slate-800">You're the customer</div>
+              <p class="text-xs text-slate-400 light:text-slate-500">Send a WhatsApp message below (or click <strong>Play it out</strong>) to test how {{ agent.name }} replies and extracts fields.</p>
             </div>
 
-            <div
-              v-if="m.handover"
-              class="rounded-xl bg-amber-500/10 border border-amber-500/30 p-2.5 text-[11px] text-amber-200 flex items-center gap-2"
-            >
-              <AlertTriangle class="h-3.5 w-3.5 text-amber-400 shrink-0" />
-              <span><strong>Handed over to human:</strong> {{ m.handoverReason || 'Escalation rule triggered' }}</span>
-            </div>
-          </template>
+            <template v-for="(m, i) in simMessages" :key="i">
+              <div
+                :class="[
+                  'max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-sm',
+                  m.role === 'customer'
+                    ? 'ml-auto bg-emerald-600/30 border border-emerald-500/30 text-white light:bg-[#D9FDD3] light:border-emerald-200 light:text-slate-900 rounded-tr-none'
+                    : 'bg-white/[0.06] border border-white/[0.08] text-slate-200 light:bg-white light:border-slate-200 light:text-slate-800 rounded-tl-none'
+                ]"
+              >
+                <div v-if="m.role === 'agent'" class="text-[10px] font-bold text-emerald-400 light:text-[#0A4740] mb-1 flex items-center gap-1">
+                  <Bot class="h-3 w-3" /> NexWhat AI
+                </div>
+                {{ m.text }}
+              </div>
 
-          <div v-if="isSimulating" class="inline-flex items-center gap-2 text-xs text-slate-400 bg-white/[0.04] px-3 py-2 rounded-xl">
-            <Loader2 class="h-3.5 w-3.5 animate-spin text-emerald-400" />
-            Agent is typing...
+              <div
+                v-if="m.handover"
+                class="rounded-xl bg-amber-500/10 border border-amber-500/30 p-2.5 text-[11px] text-amber-200 light:text-amber-800 flex items-center gap-2"
+              >
+                <AlertTriangle class="h-3.5 w-3.5 text-amber-500 shrink-0" />
+                <span><strong>Handed over to human:</strong> {{ m.handoverReason || 'Escalation rule triggered' }}</span>
+              </div>
+            </template>
+
+            <div v-if="isSimulating" class="inline-flex items-center gap-2 text-xs text-slate-400 light:text-slate-600 bg-white/[0.04] light:bg-white border light:border-slate-200 px-3 py-2 rounded-xl">
+              <Loader2 class="h-3.5 w-3.5 animate-spin text-emerald-500" />
+              NexWhat AI is typing...
+            </div>
+          </div>
+
+          <!-- Simulator Input -->
+          <form class="shrink-0 p-3 border-t border-white/[0.08] light:border-slate-200 bg-[#0d121d] light:bg-white flex items-center gap-2" @submit.prevent="sendSimMessage()">
+            <Input
+              v-model="simInput"
+              placeholder="Write as the customer..."
+              class="h-10 text-sm"
+            />
+            <Button type="submit" size="icon" :disabled="isSimulating || !simInput.trim()" class="h-10 w-10 rounded-xl bg-[#0A4740] hover:bg-[#0d5a51] text-white shrink-0">
+              <Send class="h-4 w-4" />
+            </Button>
+          </form>
+        </template>
+
+        <!-- TAB 2: LIVE AUTO-UPDATING VISUAL FLOW -->
+        <div v-else class="flex-1 overflow-y-auto p-5 bg-[#080a0f] light:bg-[#F5F8FA]">
+          <div class="max-w-md mx-auto flex flex-col items-center space-y-2">
+            <!-- Live Sync Pill -->
+            <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 light:bg-emerald-50 light:border-emerald-200 text-[11px] font-semibold text-emerald-300 light:text-[#0A4740] mb-2">
+              <span class="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+              Auto-syncs live as AI updates your playbook
+            </div>
+
+            <!-- Node 0: Trigger -->
+            <div class="w-full rounded-2xl border border-emerald-500/40 bg-[#0A4740] text-white p-3.5 shadow-sm">
+              <div class="text-[10px] font-mono uppercase tracking-wider text-emerald-200">Trigger</div>
+              <div class="text-xs font-bold mt-0.5">Incoming WhatsApp Message</div>
+            </div>
+
+            <ArrowDown class="h-4 w-4 text-slate-400" />
+
+            <!-- Node 1: Greeting -->
+            <div v-if="playbook.greeting" class="w-full rounded-2xl border border-white/[0.1] light:border-slate-200 bg-[#0d121d] light:bg-white p-3.5 shadow-sm">
+              <div class="text-[10px] font-mono uppercase tracking-wider text-emerald-400 light:text-emerald-700">Opening Greeting</div>
+              <div class="text-xs text-slate-200 light:text-slate-700 mt-1 leading-relaxed">{{ playbook.greeting }}</div>
+            </div>
+            <ArrowDown v-if="playbook.greeting" class="h-4 w-4 text-slate-400" />
+
+            <!-- Dynamic Step Nodes -->
+            <template v-for="(step, idx) in playbook.steps" :key="step.id || idx">
+              <div
+                :class="[
+                  'w-full rounded-2xl border p-3.5 shadow-sm transition-all',
+                  step.kind === 'handover'
+                    ? 'border-amber-500/40 bg-amber-500/10 light:bg-amber-50 light:border-amber-300'
+                    : step.kind === 'conditional'
+                      ? 'border-blue-500/30 bg-blue-500/10 light:bg-blue-50 light:border-blue-200'
+                      : 'border-white/[0.1] bg-[#0d121d] light:bg-white light:border-slate-200'
+                ]"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <span
+                    :class="[
+                      'text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-md',
+                      step.kind === 'handover'
+                        ? 'bg-amber-500/20 text-amber-300 light:bg-amber-100 light:text-amber-800'
+                        : step.kind === 'conditional'
+                          ? 'bg-blue-500/20 text-blue-300 light:bg-blue-100 light:text-blue-800'
+                          : 'bg-emerald-500/15 text-emerald-300 light:bg-emerald-50 light:text-[#0A4740]'
+                    ]"
+                  >
+                    Step {{ idx + 1 }} • {{ step.kind === 'do' ? 'Action' : step.kind === 'ask' ? 'Collect Info' : step.kind === 'conditional' ? 'Condition' : 'Human Handover' }}
+                  </span>
+                </div>
+                <div v-if="step.condition" class="text-[11px] font-semibold text-amber-300 light:text-amber-800 mt-1.5">
+                  When: {{ step.condition }}
+                </div>
+                <div class="text-xs text-slate-200 light:text-slate-800 mt-1 leading-relaxed">
+                  {{ step.title || 'Untitled step' }}
+                </div>
+              </div>
+              <ArrowDown v-if="idx < playbook.steps.length - 1" class="h-4 w-4 text-slate-400" />
+            </template>
+
+            <!-- Guardrails + RAG Footer Node -->
+            <div class="w-full pt-2">
+              <div class="rounded-2xl border border-emerald-500/25 light:border-emerald-200 bg-emerald-500/5 light:bg-emerald-50/70 p-3 flex items-center justify-between gap-2 text-[11px] text-emerald-300 light:text-[#0A4740]">
+                <span class="flex items-center gap-1.5 font-semibold">
+                  <ShieldCheck class="h-4 w-4 shrink-0" />
+                  8-Layer NexWhat AI Guardrails + Vector RAG Active
+                </span>
+                <span class="font-mono text-[10px]">{{ playbook.fields_to_extract.length }} fields</span>
+              </div>
+            </div>
           </div>
         </div>
-
-        <!-- Simulator Input -->
-        <form class="shrink-0 p-3 border-t border-white/[0.08] flex items-center gap-2" @submit.prevent="sendSimMessage()">
-          <Input
-            v-model="simInput"
-            placeholder="Write as the customer..."
-            class="h-9 text-xs bg-white/[0.04] border-white/10 text-white"
-          />
-          <Button type="submit" size="icon" :disabled="isSimulating || !simInput.trim()" class="h-9 w-9 bg-emerald-500 hover:bg-emerald-400 text-black shrink-0">
-            <Send class="h-4 w-4" />
-          </Button>
-        </form>
       </div>
     </div>
   </div>
