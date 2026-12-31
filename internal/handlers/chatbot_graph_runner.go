@@ -789,7 +789,7 @@ func (a *App) execChatTransfer(node *ChatNode, ctx *chatNodeCtx) (nodeOutcome, e
 		ctx.account.OrganizationID,
 		ctx.contact,
 		"chatbot_workflow",
-		ctx.flow.Name,
+		"Chatbot Workflow",
 		extractSessionLeadFields(ctx.session.SessionData),
 		notes,
 		true,
@@ -989,15 +989,11 @@ func (a *App) execChatEnd(node *ChatNode, ctx *chatNodeCtx) (nodeOutcome, error)
 		a.logSessionMessage(ctx.session.ID, models.DirectionOutgoing, msg, node.ID)
 	}
 	if fields := extractSessionLeadFields(ctx.session.SessionData); len(fields) > 0 {
-		flowName := "Chatbot Workflow"
-		if ctx.flow != nil && ctx.flow.Name != "" {
-			flowName = ctx.flow.Name
-		}
 		a.upsertLeadFromConversation(
 			ctx.account.OrganizationID,
 			ctx.contact,
 			"chatbot_workflow",
-			flowName,
+			"Chatbot Workflow",
 			fields,
 			"",
 			false,

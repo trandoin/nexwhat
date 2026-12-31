@@ -96,7 +96,7 @@ func (a *App) upsertLeadFromConversation(
 		intent = "qualified"
 	}
 
-	contactName := strings.TrimSpace(contact.Name)
+	contactName := strings.TrimSpace(contact.ProfileName)
 	if contactName == "" {
 		if n := strings.TrimSpace(fields["customer_name"]); n != "" {
 			contactName = n
@@ -187,7 +187,7 @@ func (a *App) upsertLeadFromConversation(
 	// 1. Real-time WebSocket alert to all logged-in workspace users
 	if a.WSHub != nil {
 		a.WSHub.BroadcastToOrg(orgID, websocket.WSMessage{
-			Type: websocket.MessageType("lead_alert"),
+			Type: "lead_alert",
 			Payload: map[string]any{
 				"lead_id":      lead.ID,
 				"contact_id":   lead.ContactID,
