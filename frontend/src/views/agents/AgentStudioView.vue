@@ -23,7 +23,8 @@ import {
   ShieldAlert,
   MessageSquare,
   ArrowDown,
-  ShieldCheck
+  ShieldCheck,
+  SlidersHorizontal
 } from 'lucide-vue-next'
 
 const route = useRoute()
@@ -40,6 +41,7 @@ const agent = ref<any>(null)
 const accounts = ref<Array<{ id: string; name: string }>>([])
 const knowledgeList = ref<Array<{ id: string; name: string; description?: string }>>([])
 const activeTab = ref<'for' | 'steps' | 'finds' | 'knows' | 'limits' | 'talks'>('steps')
+const showManualEditor = ref(false)
 const rightTab = ref<'chat' | 'flow'>('chat')
 
 // "Ask for a change" AI Co-Pilot editor + live action log
@@ -138,12 +140,11 @@ async function applyChangeInstruction(text?: string) {
       agent.value = data.agent
     }
     lastChangeSummary.value = data.summary || 'Playbook updated.'
-    aiActionLog.value.unshift({
+    aiActionLog.value.push({
       instruction: instr,
       summary: lastChangeSummary.value,
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     })
-    if (aiActionLog.value.length > 4) aiActionLog.value.pop()
     changeInstruction.value = ''
     if (simMessages.value.length > 0) simStaleNotice.value = true
     toast.success(lastChangeSummary.value)
@@ -329,36 +330,159 @@ onMounted(loadStudioData)
       </div>
     </header>
 
-    <!-- Split Workspace: Playbook + AI Co-Pilot (Left) + Live Chat / Visual Flow Tabs (Right) -->
+    <!-- Split Workspace: AI Builder Co-Pilot (Left) + Live Chat / Visual Flow Tabs (Right) -->
     <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
-      <!-- Left: Playbook + AI Co-Pilot Assistant -->
+      <!-- Left: AI-First Builder (with Compact Summary + "Open All to Edit" Manual Mode) -->
       <div class="lg:col-span-7 flex flex-col border-r border-white/[0.08] light:border-slate-200 bg-[#080c14] light:bg-[#f5f8fa] overflow-hidden">
-        <!-- Playbook Section Tabs -->
-        <div class="shrink-0 px-6 py-3 border-b border-white/[0.06] light:border-slate-200 bg-[#0d121d]/60 light:bg-white flex items-center gap-1.5 overflow-x-auto">
-          <button
-            v-for="tab in [
-              { id: 'for', label: 'For' },
-              { id: 'steps', label: 'Steps' },
-              { id: 'finds', label: 'Finds out' },
-              { id: 'knows', label: 'Knows' },
-              { id: 'limits', label: 'Limits' },
-              { id: 'talks', label: 'Talks' }
-            ]"
-            :key="tab.id"
-            @click="activeTab = tab.id as any"
-            :class="[
-              'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors',
-              activeTab === tab.id
-                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 light:bg-emerald-50 light:text-[#0A4740] light:border-emerald-300'
-                : 'text-slate-400 hover:text-white hover:bg-white/[0.04] light:text-slate-600 light:hover:text-slate-900 light:hover:bg-slate-100'
-            ]"
+        <!-- Compact Auto-Configured Summary Strip (Default AI Mode) -->
+        <div
+          v-if="!showManualEditor"
+          class="shrink-0 px-5 py-3 border-b border-white/[0.08] light:border-slate-200 bg-[#0d121d]/80 light:bg-white flex items-center justify-between gap-3 flex-wrap"
+        >
+          <div class="flex items-center gap-2 flex-wrap text-xs">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 light:bg-emerald-50 light:text-[#0A4740] border border-emerald-500/25 light:border-emerald-200 font-semibold">
+              <CheckCircle2 class="h-3.5 w-3.5" />
+              Auto-configured
+            </span>
+            <span class="px-2.5 py-1 rounded-lg bg-white/[0.04] light:bg-slate-100 text-slate-300 light:text-slate-700 font-medium">
+              {{ playbook.steps.length }} Steps
+            </span>
+            <span class="px-2.5 py-1 rounded-lg bg-white/[0.04] light:bg-slate-100 text-slate-300 light:text-slate-700 font-medium">
+              {{ playbook.fields_to_extract.length }} Fields
+            </span>
+            <span class="px-2.5 py-1 rounded-lg bg-white/[0.04] light:bg-slate-100 text-slate-300 light:text-slate-700 font-medium capitalize">
+              {{ playbook.tone || 'warm' }} tone
+            </span>
+          </div>
+
+          <Button
+            variant="outline"
+            size="sm"
+            class="h-8 px-3 rounded-xl text-xs font-semibold gap-1.5 shrink-0"
+            @click="showManualEditor = true"
           >
-            {{ tab.label }}
-          </button>
+            <SlidersHorizontal class="h-3.5 w-3.5" />
+            Open All to Edit
+          </Button>
         </div>
 
-        <!-- Playbook Body -->
-        <div class="flex-1 overflow-y-auto p-6 space-y-5">
+        <!-- Full Manual Editor Tabs (Only when user clicks "Open All to Edit") -->
+        <div
+          v-else
+          class="shrink-0 px-5 py-3 border-b border-white/[0.06] light:border-slate-200 bg-[#0d121d]/60 light:bg-white flex items-center justify-between gap-2 overflow-x-auto"
+        >
+          <div class="flex items-center gap-1.5">
+            <button
+              v-for="tab in [
+                { id: 'for', label: 'For' },
+                { id: 'steps', label: 'Steps' },
+                { id: 'finds', label: 'Finds out' },
+                { id: 'knows', label: 'Knows' },
+                { id: 'limits', label: 'Limits' },
+                { id: 'talks', label: 'Talks' }
+              ]"
+              :key="tab.id"
+              @click="activeTab = tab.id as any"
+              :class="[
+                'px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap',
+                activeTab === tab.id
+                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 light:bg-emerald-50 light:text-[#0A4740] light:border-emerald-300'
+                  : 'text-slate-400 hover:text-white hover:bg-white/[0.04] light:text-slate-600 light:hover:text-slate-900 light:hover:bg-slate-100'
+              ]"
+            >
+              {{ tab.label }}
+            </button>
+          </div>
+
+          <Button
+            variant="ghost"
+            size="sm"
+            class="h-8 px-3 rounded-xl text-xs font-semibold text-emerald-400 light:text-[#0A4740] hover:bg-emerald-500/10 gap-1.5 shrink-0"
+            @click="showManualEditor = false"
+          >
+            <ArrowLeft class="h-3.5 w-3.5" />
+            AI Assistant
+          </Button>
+        </div>
+
+        <!-- DEFAULT VIEW: Conversational AI Agent Builder -->
+        <div v-if="!showManualEditor" class="flex-1 overflow-y-auto p-5 space-y-4">
+          <!-- Initial Auto-Configured Card -->
+          <div class="flex items-start gap-3">
+            <div class="h-8 w-8 rounded-xl bg-[#0A4740] text-emerald-300 flex items-center justify-center shrink-0 mt-0.5">
+              <Bot class="h-4 w-4" />
+            </div>
+            <div class="flex-1 rounded-2xl rounded-tl-md border border-white/[0.08] light:border-slate-200 bg-[#0d121d] light:bg-white p-4 space-y-3 shadow-xs">
+              <div class="text-sm font-semibold text-white light:text-slate-900">
+                I've automatically configured {{ agent.name }} for you
+              </div>
+              <p class="text-xs text-slate-300 light:text-slate-600 leading-relaxed">
+                {{ playbook.goal || 'Your WhatsApp AI Agent is ready to greet customers, answer questions from your Knowledge Base, capture lead details, and hand over complex requests to your team.' }}
+              </p>
+
+              <!-- Compact Clickable Quick-Jump Preview -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  @click="activeTab = 'steps'; showManualEditor = true"
+                  class="text-left p-2.5 rounded-xl border border-white/[0.06] light:border-slate-200 bg-white/[0.02] light:bg-slate-50 hover:border-emerald-500/40 transition"
+                >
+                  <div class="text-[11px] font-semibold text-slate-400 light:text-slate-500">Conversation Flow</div>
+                  <div class="text-xs font-semibold text-white light:text-slate-900 mt-0.5 truncate">
+                    {{ playbook.steps.length }} steps configured
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  @click="activeTab = 'finds'; showManualEditor = true"
+                  class="text-left p-2.5 rounded-xl border border-white/[0.06] light:border-slate-200 bg-white/[0.02] light:bg-slate-50 hover:border-emerald-500/40 transition"
+                >
+                  <div class="text-[11px] font-semibold text-slate-400 light:text-slate-500">Lead Capture</div>
+                  <div class="text-xs font-semibold text-white light:text-slate-900 mt-0.5 truncate">
+                    {{ playbook.fields_to_extract.map((f: any) => f.label).slice(0, 3).join(', ') || 'Auto-detect details' }}
+                  </div>
+                </button>
+              </div>
+
+              <div class="text-xs text-slate-400 light:text-slate-500 pt-1">
+                Tell me what to change below — I'll update the steps, rules, and Visual Flow automatically.
+              </div>
+            </div>
+          </div>
+
+          <!-- Conversation History with AI Builder -->
+          <template v-for="(act, idx) in aiActionLog" :key="idx">
+            <!-- User Instruction Bubble -->
+            <div class="flex justify-end">
+              <div class="max-w-[82%] rounded-2xl rounded-br-md bg-[#0A4740] text-white px-4 py-2.5 text-xs leading-relaxed shadow-xs">
+                {{ act.instruction }}
+              </div>
+            </div>
+
+            <!-- AI Action Confirmation Bubble -->
+            <div class="flex items-start gap-3">
+              <div class="h-8 w-8 rounded-xl bg-emerald-500/15 light:bg-emerald-50 text-emerald-400 light:text-[#0A4740] border border-emerald-500/25 light:border-emerald-200 flex items-center justify-center shrink-0 mt-0.5">
+                <CheckCircle2 class="h-4 w-4" />
+              </div>
+              <div class="max-w-[85%] rounded-2xl rounded-tl-md border border-emerald-500/25 light:border-emerald-200 bg-emerald-500/10 light:bg-emerald-50/70 px-4 py-3 space-y-1">
+                <div class="flex items-center justify-between gap-3">
+                  <span class="text-[11px] font-semibold text-emerald-300 light:text-[#0A4740]">Updated agent &amp; Visual Flow</span>
+                  <span class="text-[10px] text-slate-400 light:text-slate-500">{{ act.time }}</span>
+                </div>
+                <p class="text-xs text-slate-200 light:text-slate-800 leading-relaxed">{{ act.summary }}</p>
+              </div>
+            </div>
+          </template>
+
+          <!-- Live Updating Indicator -->
+          <div v-if="isRefining" class="flex items-center gap-2.5 text-xs text-emerald-400 light:text-[#0A4740] pl-11">
+            <Loader2 class="h-3.5 w-3.5 animate-spin" />
+            <span>NexWhat AI is updating your agent &amp; flow...</span>
+          </div>
+        </div>
+
+        <!-- MANUAL EDITOR BODY (Only shown when user clicks "Open All to Edit") -->
+        <div v-else class="flex-1 overflow-y-auto p-6 space-y-5">
           <!-- FOR -->
           <div v-if="activeTab === 'for'" class="space-y-4">
             <div class="rounded-2xl border border-white/[0.08] light:border-slate-200 bg-[#0d121d] light:bg-white p-4 space-y-2">
@@ -557,27 +681,15 @@ onMounted(loadStudioData)
           </div>
         </div>
 
-        <!-- Sticky Bottom: AI Builder Assistant (Updates Playbook & Visual Flow live) -->
+        <!-- Sticky Bottom: AI Builder Assistant Input -->
         <div class="shrink-0 p-4 border-t border-white/[0.08] light:border-slate-200 bg-[#0d121d] light:bg-white space-y-2.5">
-          <!-- Live AI Action Feed -->
-          <div v-if="aiActionLog.length > 0" class="space-y-1 max-h-20 overflow-y-auto">
-            <div
-              v-for="(act, idx) in aiActionLog.slice(0, 2)"
-              :key="idx"
-              class="flex items-center justify-between gap-2 text-[11px] px-2.5 py-1 rounded-lg bg-emerald-500/10 light:bg-emerald-50 border border-emerald-500/20 light:border-emerald-200 text-emerald-300 light:text-[#0A4740]"
-            >
-              <span class="truncate"><strong>AI updated flow:</strong> {{ act.summary }}</span>
-              <span class="font-mono text-[10px] opacity-75 shrink-0">{{ act.time }}</span>
-            </div>
-          </div>
-
           <div class="flex items-center gap-1.5 flex-wrap">
-            <span class="text-[11px] font-semibold text-slate-400 light:text-slate-600 mr-1">AI Assistant:</span>
+            <span class="text-[11px] font-semibold text-slate-400 light:text-slate-600 mr-1">Try asking:</span>
             <button
               v-for="chip in quickChangeChips"
               :key="chip"
               type="button"
-              class="text-[11px] px-2.5 py-1 rounded-full bg-white/[0.04] hover:bg-emerald-500/15 hover:text-emerald-300 border border-white/[0.08] text-slate-300 light:bg-slate-100 light:border-slate-200 light:text-slate-700 light:hover:bg-emerald-50 light:hover:border-emerald-300 light:hover:text-[#0A4740] transition-colors"
+              class="text-[11px] font-medium px-2.5 py-1 rounded-full bg-white/[0.04] hover:bg-emerald-500/15 hover:text-emerald-300 border border-white/[0.08] text-slate-300 light:bg-slate-100 light:border-slate-200 light:text-slate-700 light:hover:bg-emerald-50 light:hover:border-emerald-300 light:hover:text-[#0A4740] transition-colors"
               @click="applyChangeInstruction(chip)"
             >
               {{ chip }}
