@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { agentsService, accountsService, knowledgeRagService, type KnowledgeDocumentItem } from '@/services/api'
 import { Button } from '@/components/ui/button'
@@ -58,6 +58,31 @@ const aiActionLog = ref<Array<{
 }>>([])
 const isApplyingProposal = ref(false)
 
+function agentChatKey() {
+  return `nexwhat_agent_chat_${agentId.value}`
+}
+
+function loadSavedAgentChat() {
+  try {
+    const raw = localStorage.getItem(agentChatKey())
+    if (!raw) return
+    const parsed = JSON.parse(raw)
+    if (Array.isArray(parsed)) {
+      aiActionLog.value = parsed
+    }
+  } catch {
+    // ignore
+  }
+}
+
+watch(aiActionLog, (val) => {
+  try {
+    localStorage.setItem(agentChatKey(), JSON.stringify(val.slice(-30)))
+  } catch {
+    // ignore
+  }
+}, { deep: true })
+
 // Live Simulator ("Try") state
 const simMessages = ref<Array<{ role: 'customer' | 'agent'; text: string; handover?: boolean; handoverReason?: string }>>([])
 const simInput = ref('')
@@ -98,6 +123,7 @@ async function loadStudioData() {
     ])
     if (agentRes.status === 'fulfilled') {
       agent.value = agentRes.value.data?.data || agentRes.value.data
+      loadSavedAgentChat()
     } else {
       toast.error('Agent not found')
       router.push('/agents')

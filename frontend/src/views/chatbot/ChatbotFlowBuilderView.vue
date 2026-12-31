@@ -489,6 +489,68 @@ const aiCopilotMessages = ref<Array<{
   }
 ])
 
+function storageKey(): string {
+  return `nexwhat_flow_state_${flowId.value || 'new'}`
+}
+
+function persistFlowState() {
+  try {
+    const payload = {
+      messages: aiCopilotMessages.value.slice(-30).map(m => ({
+        role: m.role,
+        text: m.text,
+        time: m.time,
+        nodeCount: m.nodeCount,
+        snapshotIndex: m.snapshotIndex
+      })),
+      draftHistory: draftHistory.value.slice(-15),
+      unsavedDraft: hasUnsavedChanges.value && nodes.value.length > 0
+        ? {
+            graph: toGraphPayload(),
+            name: name.value,
+            description: description.value,
+            triggerKeywords: triggerKeywords.value,
+          }
+        : null
+    }
+    localStorage.setItem(storageKey(), JSON.stringify(payload))
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function restoreFlowState(): boolean {
+  try {
+    const raw = localStorage.getItem(storageKey())
+    if (!raw) return false
+    const parsed = JSON.parse(raw)
+    if (Array.isArray(parsed.messages) && parsed.messages.length > 0) {
+      aiCopilotMessages.value = parsed.messages
+    }
+    if (Array.isArray(parsed.draftHistory)) {
+      draftHistory.value = parsed.draftHistory
+    }
+    if (parsed.unsavedDraft?.graph?.nodes?.length) {
+      loadGraph(parsed.unsavedDraft.graph)
+      if (parsed.unsavedDraft.name) name.value = parsed.unsavedDraft.name
+      if (parsed.unsavedDraft.description !== undefined) description.value = parsed.unsavedDraft.description
+      if (parsed.unsavedDraft.triggerKeywords !== undefined) triggerKeywords.value = parsed.unsavedDraft.triggerKeywords
+      hasUnsavedChanges.value = true
+      toast.info('Restored your unsaved draft & Co-Pilot history')
+      return true
+    }
+  } catch {
+    // ignore malformed storage
+  }
+  return false
+}
+
+watch([aiCopilotMessages, draftHistory, hasUnsavedChanges, name, description, triggerKeywords], () => {
+  if (!isLoading.value) {
+    persistFlowState()
+  }
+}, { deep: true })
+
 function revertToSnapshot(idx: number) {
   const snap = draftHistory.value[idx]
   if (!snap) return
@@ -760,7 +822,9 @@ function loadGraph(graph: ChatFlowGraph) {
 
 async function loadFlow() {
   if (isNewFlow.value) {
-    ensureStartNode()
+    if (!restoreFlowState()) {
+      ensureStartNode()
+    }
     isLoading.value = false
     return
   }
@@ -792,9 +856,12 @@ async function loadFlow() {
     createdByName.value = flow.created_by_name || flow.created_by?.full_name || ''
     updatedByName.value = flow.updated_by_name || flow.updated_by?.full_name || ''
 
-    const graph = flow.graph || flow.Graph
-    if (graph && graph.version === 2) {
-      loadGraph(graph)
+    const restoredDraft = restoreFlowState()
+    if (!restoredDraft) {
+      const graph = flow.graph || flow.Graph
+      if (graph && graph.version === 2) {
+        loadGraph(graph)
+      }
     }
   } catch {
     loadError.value = true
@@ -846,6 +913,7 @@ async function saveFlow() {
     }
 
     hasUnsavedChanges.value = false
+    persistFlowState()
     auditRefreshKey.value++
   } catch {
     toast.error(t('common.failedSave', { resource: t('resources.flow') }))
@@ -863,6 +931,8 @@ function handleCancel() {
 }
 
 function confirmCancel() {
+  hasUnsavedChanges.value = false
+  persistFlowState()
   cancelDialogOpen.value = false
   router.push('/chatbot/flows')
 }
