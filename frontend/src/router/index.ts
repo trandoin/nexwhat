@@ -291,7 +291,9 @@ const router = createRouter({
         },
         {
           path: 'chatbot/settings',
-          redirect: '/settings/chatbot'
+          name: 'chatbot-settings',
+          component: () => import('@/views/settings/ChatbotSettingsView.vue'),
+          meta: { permission: 'settings.chatbot' }
         },
         {
           path: 'chatbot/keywords',
@@ -367,9 +369,7 @@ const router = createRouter({
         },
         {
           path: 'settings/chatbot',
-          name: 'chatbot-settings',
-          component: () => import('@/views/settings/ChatbotSettingsView.vue'),
-          meta: { permission: 'settings.chatbot' }
+          redirect: '/chatbot/settings'
         },
         {
           path: 'settings/accounts',
@@ -417,10 +417,20 @@ const router = createRouter({
           meta: { permission: 'tags' }
         },
         {
-          path: 'settings/users',
-          name: 'users',
-          component: () => import('@/views/settings/UsersView.vue'),
+          path: 'settings/team-access',
+          name: 'team-access',
+          component: () => import('@/views/settings/TeamAccessView.vue'),
           meta: { permission: 'users' }
+        },
+        {
+          path: 'settings/developers',
+          name: 'developer-settings',
+          component: () => import('@/views/settings/DeveloperSettingsView.vue'),
+          meta: { permission: 'api_keys', planFeature: 'enterprise' }
+        },
+        {
+          path: 'settings/users',
+          redirect: '/settings/team-access?tab=users'
         },
         {
           path: 'settings/users/:id',
@@ -430,9 +440,7 @@ const router = createRouter({
         },
         {
           path: 'settings/roles',
-          name: 'roles',
-          component: () => import('@/views/settings/RolesView.vue'),
-          meta: { permission: 'roles' }
+          redirect: '/settings/team-access?tab=roles'
         },
         {
           path: 'settings/roles/:id',
@@ -442,9 +450,7 @@ const router = createRouter({
         },
         {
           path: 'settings/teams',
-          name: 'teams',
-          component: () => import('@/views/settings/TeamsView.vue'),
-          meta: { permission: 'teams' }
+          redirect: '/settings/team-access?tab=teams'
         },
         {
           path: 'settings/teams/:id',
@@ -454,9 +460,7 @@ const router = createRouter({
         },
         {
           path: 'settings/api-keys',
-          name: 'api-keys',
-          component: () => import('@/views/settings/APIKeysView.vue'),
-          meta: { permission: 'api_keys' }
+          redirect: '/settings/developers?tab=api-keys'
         },
         {
           path: 'settings/api-keys/:id',
@@ -466,9 +470,7 @@ const router = createRouter({
         },
         {
           path: 'settings/webhooks',
-          name: 'webhooks',
-          component: () => import('@/views/settings/WebhooksView.vue'),
-          meta: { permission: 'webhooks' }
+          redirect: '/settings/developers?tab=webhooks'
         },
         {
           path: 'settings/webhooks/:id',
@@ -590,6 +592,7 @@ function getRoutePlanFeature(path: string): PlanFeature | undefined {
     return 'calling'
   }
   if (
+    path.startsWith('/settings/developers') ||
     path.startsWith('/settings/webhooks') ||
     path.startsWith('/settings/api-keys') ||
     path.startsWith('/settings/custom-actions') ||

@@ -95,9 +95,12 @@ function filterItems(items: NavSection['items']) {
       return !item.permission || authStore.hasPermission(item.permission, 'read')
     })
     .map(item => {
-      const filteredChildren = item.children?.filter(
-        child => !child.permission || authStore.hasPermission(child.permission, 'read')
-      )
+      const filteredChildren = item.children?.filter(child => {
+        if (child.childPermissions) {
+          return child.childPermissions.some(p => authStore.hasPermission(p, 'read'))
+        }
+        return !child.permission || authStore.hasPermission(child.permission, 'read')
+      })
 
       const originalPath = item.path
       const isActive = (originalPath === '/dashboard' || originalPath === '/')
@@ -144,6 +147,13 @@ const horizontalSubTabs = computed(() => {
   }
   return []
 })
+
+function isSubTabActive(tab: { path: string; matchPaths?: string[] }): boolean {
+  if (route.path === tab.path) return true
+  if (tab.path !== '/settings' && tab.path !== '/chatbot' && route.path.startsWith(tab.path + '/')) return true
+  if (tab.matchPaths?.some(p => route.path === p || route.path.startsWith(p + '/'))) return true
+  return false
+}
 
 function isChildActive(childPaths: string[] | undefined): boolean {
   if (!childPaths) return false
@@ -363,11 +373,11 @@ const handleLogout = async () => {
               'inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-medium whitespace-nowrap transition-all duration-150',
               tab.locked
                 ? 'text-slate-500 hover:text-amber-300 hover:bg-amber-500/10 light:text-gray-400'
-                : (route.path === tab.path || (tab.path !== '/settings' && tab.path !== '/chatbot' && route.path.startsWith(tab.path + '/')))
+                : isSubTabActive(tab)
                   ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-semibold shadow-sm light:bg-emerald-50 light:text-[#0A4740] light:border-emerald-300'
                   : 'text-slate-400 hover:text-white hover:bg-white/[0.06] border border-transparent light:text-slate-600 light:hover:text-slate-900 light:hover:bg-slate-100'
             ]"
-            :aria-current="route.path === tab.path ? 'page' : undefined"
+            :aria-current="isSubTabActive(tab) ? 'page' : undefined"
           >
             <component :is="tab.icon" class="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{{ $t(tab.name) }}</span>

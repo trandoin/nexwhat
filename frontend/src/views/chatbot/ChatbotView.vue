@@ -13,7 +13,6 @@ import {
   Bot,
   Key,
   Workflow,
-  Sparkles,
   Power,
   Settings,
   TrendingUp,
@@ -119,7 +118,7 @@ const statCards = computed(() => [
   { title: t('chatbot.totalSessions'), key: 'total_sessions', icon: Users, color: 'text-blue-500' },
   { title: t('chatbot.activeSessions'), key: 'active_sessions', icon: MessageSquare, color: 'text-green-500' },
   { title: t('chatbot.messagesHandled'), key: 'messages_handled', icon: TrendingUp, color: 'text-purple-500' },
-  { title: t('chatbot.aiResponses'), key: 'ai_responses', icon: Sparkles, color: 'text-orange-500' }
+  { title: t('chatbot.aiResponses'), key: 'ai_responses', icon: Bot, color: 'text-orange-500' }
 ])
 </script>
 
@@ -221,7 +220,7 @@ const statCards = computed(() => [
         </div>
 
         <!-- Quick Actions -->
-        <div class="grid gap-4 md:grid-cols-3">
+        <div class="grid gap-4 md:grid-cols-2">
           <RouterLink to="/chatbot/keywords" class="card-interactive rounded-xl border border-white/[0.08] bg-white/[0.02] h-full light:bg-white light:border-gray-200">
             <div class="p-6">
               <div class="flex items-center gap-3">
@@ -259,25 +258,6 @@ const statCards = computed(() => [
               </p>
             </div>
           </RouterLink>
-
-          <RouterLink to="/chatbot/ai" class="card-interactive rounded-xl border border-white/[0.08] bg-white/[0.02] h-full light:bg-white light:border-gray-200">
-            <div class="p-6">
-              <div class="flex items-center gap-3">
-                <div class="h-10 w-10 rounded-lg bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center shadow-lg shadow-orange-500/20">
-                  <Sparkles class="h-5 w-5 text-white" />
-                </div>
-                <div>
-                  <h3 class="text-lg font-semibold text-white light:text-gray-900">{{ $t('chatbot.aiContexts') }}</h3>
-                  <p class="text-sm text-white/40 light:text-gray-500">{{ $t('chatbot.contextsActive', { count: stats.ai_contexts_count }) }}</p>
-                </div>
-              </div>
-            </div>
-            <div class="px-6 pb-6">
-              <p class="text-sm text-white/50 light:text-gray-600">
-                {{ $t('chatbot.aiContextsDesc') }}
-              </p>
-            </div>
-          </RouterLink>
         </div>
 
         <!-- Current Settings -->
@@ -288,7 +268,7 @@ const statCards = computed(() => [
                 <h3 class="text-lg font-semibold text-white light:text-gray-900">{{ $t('chatbot.currentConfiguration') }}</h3>
                 <p class="text-sm text-white/40 light:text-gray-500">{{ $t('chatbot.configOverview') }}</p>
               </div>
-              <RouterLink to="/settings/chatbot">
+              <RouterLink to="/chatbot/settings">
                 <Button variant="outline" size="sm">
                   <Settings class="h-4 w-4 mr-2" />
                   {{ $t('chatbot.editSettings') }}

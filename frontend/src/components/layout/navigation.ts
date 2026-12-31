@@ -37,6 +37,7 @@ export interface NavItem {
   permission?: string
   planFeature?: PlanFeature
   childPermissions?: string[]
+  matchPaths?: string[]
   children?: NavItem[]
 }
 
@@ -99,7 +100,8 @@ export const navigationSections: NavSection[] = [
           { name: 'nav.overview', path: '/chatbot', icon: Bot, permission: 'settings.chatbot', planFeature: 'chatbot' },
           { name: 'nav.keywords', path: '/chatbot/keywords', icon: Key, permission: 'chatbot.keywords', planFeature: 'chatbot' },
           { name: 'nav.workflows', path: '/chatbot/flows', icon: Workflow, permission: 'flows.chatbot', planFeature: 'chatbot' },
-          { name: 'nav.transfers', path: '/chatbot/transfers', icon: UserX, permission: 'transfers', planFeature: 'chatbot' }
+          { name: 'nav.transfers', path: '/chatbot/transfers', icon: UserX, permission: 'transfers', planFeature: 'chatbot' },
+          { name: 'nav.settings', path: '/chatbot/settings', icon: Settings, permission: 'settings.chatbot', planFeature: 'chatbot' }
         ]
       }
     ]
@@ -162,7 +164,7 @@ export const navigationSections: NavSection[] = [
   },
   {
     label: '',
-    permissions: ['settings.general', 'settings.chatbot', 'accounts', 'contacts', 'canned_responses', 'tags', 'teams', 'users', 'roles', 'api_keys', 'webhooks', 'custom_actions', 'settings.sso', 'audit_logs'],
+    permissions: ['settings.general', 'accounts', 'contacts', 'canned_responses', 'tags', 'teams', 'users', 'roles', 'api_keys', 'webhooks', 'custom_actions', 'settings.sso', 'audit_logs'],
     pinBottom: true,
     items: [
       {
@@ -170,20 +172,32 @@ export const navigationSections: NavSection[] = [
         path: '/settings',
         icon: Settings,
         permission: 'settings.general',
-        childPermissions: ['settings.general', 'settings.chatbot', 'accounts', 'contacts', 'canned_responses', 'tags', 'teams', 'users', 'roles', 'api_keys', 'webhooks', 'custom_actions', 'settings.sso', 'audit_logs'],
+        childPermissions: ['settings.general', 'accounts', 'contacts', 'canned_responses', 'tags', 'teams', 'users', 'roles', 'api_keys', 'webhooks', 'custom_actions', 'settings.sso', 'audit_logs'],
         children: [
           { name: 'nav.general', path: '/settings', icon: Settings, permission: 'settings.general', planFeature: 'core' },
           { name: 'nav.billing', path: '/settings/billing', icon: CreditCard, permission: 'settings.general' },
-          { name: 'nav.chatbot', path: '/settings/chatbot', icon: Bot, permission: 'settings.chatbot', planFeature: 'chatbot' },
           { name: 'nav.accounts', path: '/settings/accounts', icon: Users, permission: 'accounts', planFeature: 'core' },
           { name: 'nav.contacts', path: '/settings/contacts', icon: Contact, permission: 'contacts', planFeature: 'core' },
           { name: 'nav.cannedResponses', path: '/settings/canned-responses', icon: MessageSquareText, permission: 'canned_responses', planFeature: 'core' },
           { name: 'nav.tags', path: '/settings/tags', icon: Tags, permission: 'tags', planFeature: 'core' },
-          { name: 'nav.teams', path: '/settings/teams', icon: Users, permission: 'teams', planFeature: 'core' },
-          { name: 'nav.users', path: '/settings/users', icon: Users, permission: 'users', planFeature: 'core' },
-          { name: 'nav.roles', path: '/settings/roles', icon: Shield, permission: 'roles', planFeature: 'enterprise' },
-          { name: 'nav.apiKeys', path: '/settings/api-keys', icon: Key, permission: 'api_keys', planFeature: 'enterprise' },
-          { name: 'nav.webhooks', path: '/settings/webhooks', icon: Webhook, permission: 'webhooks', planFeature: 'enterprise' },
+          {
+            name: 'nav.teamAccess',
+            path: '/settings/team-access',
+            icon: Users,
+            permission: 'users',
+            childPermissions: ['users', 'teams', 'roles'],
+            matchPaths: ['/settings/users', '/settings/teams', '/settings/roles'],
+            planFeature: 'core'
+          },
+          {
+            name: 'nav.apiWebhooks',
+            path: '/settings/developers',
+            icon: Key,
+            permission: 'api_keys',
+            childPermissions: ['api_keys', 'webhooks'],
+            matchPaths: ['/settings/api-keys', '/settings/webhooks'],
+            planFeature: 'enterprise'
+          },
           { name: 'nav.customActions', path: '/settings/custom-actions', icon: Zap, permission: 'custom_actions', planFeature: 'enterprise' },
           { name: 'nav.sso', path: '/settings/sso', icon: ShieldCheck, permission: 'settings.sso', planFeature: 'enterprise' },
           { name: 'nav.auditLogs', path: '/settings/audit-logs', icon: ScrollText, permission: 'audit_logs', planFeature: 'core' }
