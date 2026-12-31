@@ -16,7 +16,9 @@ import {
 } from 'lucide-vue-next'
 import NexWhatLogo from '@/components/common/NexWhatLogo.vue'
 import { wsService } from '@/services/websocket'
-import { authService } from '@/services/api'
+import { authService, leadsService } from '@/services/api'
+import { toast } from 'vue-sonner'
+import { invalidateSWRByUrl } from '@/lib/swrCache'
 import OrganizationSwitcher from './OrganizationSwitcher.vue'
 import UserMenu from './UserMenu.vue'
 import ActiveCallPanel from '@/components/calling/ActiveCallPanel.vue'
@@ -32,10 +34,16 @@ const contactsStore = useContactsStore()
 const isCollapsed = ref(false)
 const isMobileMenuOpen = ref(false)
 const isRouteLoading = ref(false)
+const unreadLeadsCount = ref(0)
 
 let removeBeforeHook: (() => void) | null = null
 let removeAfterHook: (() => void) | null = null
 let removeErrorHook: (() => void) | null = null
+let unsubLeadAlert: (() => void) | null = null
+
+const handleLeadsReadEvent = () => {
+  unreadLeadsCount.value = 0
+}
 
 removeBeforeHook = router.beforeEach((to, from) => {
   if (to.path !== from.path) {
@@ -53,10 +61,13 @@ onUnmounted(() => {
   removeBeforeHook?.()
   removeAfterHook?.()
   removeErrorHook?.()
+  unsubLeadAlert?.()
+  window.removeEventListener('nexwhat:leads-read', handleLeadsReadEvent)
 })
 
 // Refresh user data and connect WebSocket on mount
 onMounted(async () => {
+  window.addEventListener('nexwhat:leads-read', handleLeadsReadEvent)
   if (authStore.isAuthenticated) {
     // Fetch fresh permissions & subscription status from server
     await authStore.refreshUserData()
@@ -64,10 +75,15 @@ onMounted(async () => {
     // Only fetch contacts and connect WebSocket when workspace has an active plan
     if (authStore.hasActivePlan) {
       contactsStore.fetchContacts()
+      leadsService.list().then((res) => {
+        const payload = (res.data as any)?.data || res.data
+        unreadLeadsCount.value = payload?.unread_count || 0
+      }).catch(() => {})
 
-      // Prefetch heaviest views in the background so clicking Conversations / AI Agents / Knowledge Base is 0ms instant
+      // Prefetch heaviest views in the background so clicking Conversations / Leads / AI Agents / Knowledge Base is 0ms instant
       setTimeout(() => {
         import('@/views/chat/ChatView.vue').catch(() => {})
+        import('@/views/leads/LeadsView.vue').catch(() => {})
         import('@/views/agents/AgentsView.vue').catch(() => {})
         import('@/views/agents/KnowledgeBaseView.vue').catch(() => {})
       }, 600)
@@ -79,6 +95,25 @@ onMounted(async () => {
         } catch {
           return null
         }
+      })
+
+      unsubLeadAlert = wsService.on('lead_alert', (payload: any) => {
+        invalidateSWRByUrl('/leads')
+        if (route.path !== '/leads') {
+          unreadLeadsCount.value += 1
+        }
+        const name = payload?.contact_name || payload?.phone_number || 'New Prospect'
+        const summary = payload?.summary || 'Showed interest on WhatsApp'
+        toast.success(`New Lead: ${name}`, {
+          description: summary,
+          duration: 8000,
+          action: payload?.contact_id
+            ? {
+                label: 'Open Chat',
+                onClick: () => router.push(`/chat/${payload.contact_id}`)
+              }
+            : undefined
+        })
       })
     } else if (route.path !== '/settings/billing' && route.path !== '/profile') {
       router.replace('/settings/billing?locked=true')
@@ -292,6 +327,12 @@ const handleLogout = async () => {
                     class="ml-auto inline-flex items-center justify-center rounded-full bg-emerald-500/20 px-2 py-0.5 text-[11px] font-semibold text-emerald-400 light:bg-emerald-100 light:text-emerald-700"
                   >
                     {{ contactsStore.totalUnreadCount }}
+                  </span>
+                  <span
+                    v-else-if="item.path === '/leads' && unreadLeadsCount > 0 && !isCollapsed"
+                    class="ml-auto inline-flex items-center justify-center rounded-full bg-amber-500/25 px-2 py-0.5 text-[11px] font-semibold text-amber-300 light:bg-amber-400/25 light:text-amber-200"
+                  >
+                    {{ unreadLeadsCount }}
                   </span>
                 </RouterLink>
               </template>

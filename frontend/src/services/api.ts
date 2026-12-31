@@ -463,6 +463,34 @@ export const billingService = {
     api.post('/billing/request-activation', data),
 }
 
+export interface LeadItem {
+  id: string
+  organization_id: string
+  contact_id: string
+  contact_name: string
+  phone_number: string
+  source_type: 'ai_agent' | 'chatbot_workflow' | string
+  source_name: string
+  intent_level: 'hot' | 'qualified' | 'enquiry' | string
+  summary: string
+  extracted_data?: Record<string, any>
+  last_message?: string
+  needs_human: boolean
+  stage: 'new' | 'contacted' | 'converted' | 'closed' | string
+  is_read: boolean
+  last_activity_at?: string
+  updated_at?: string
+}
+
+export const leadsService = {
+  list: (params?: { source_type?: string; intent?: string; stage?: string; needs_human?: boolean; search?: string }) =>
+    api.get('/leads', { params }),
+  update: (id: string, data: { stage?: string; is_read?: boolean; summary?: string }) =>
+    api.patch(`/leads/${id}`, data),
+  markAllRead: () => api.post('/leads/mark-all-read'),
+  delete: (id: string) => api.delete(`/leads/${id}`),
+}
+
 export const agentsService = {
   list: () => api.get('/agents'),
   get: (id: string) => api.get(`/agents/${id}`),

@@ -63,6 +63,18 @@ function agentChatKey() {
 }
 
 function loadSavedAgentChat() {
+  // Prefer DB-backed builder_chat from PostgreSQL (preserved across browsers & devices), fallback to localStorage
+  const dbChat = agent.value?.playbook?.builder_chat
+  if (Array.isArray(dbChat) && dbChat.length > 0) {
+    aiActionLog.value = dbChat.map((t: any) => ({
+      instruction: t.instruction || '',
+      action: t.action || 'answer',
+      reply: t.reply || t.summary || '',
+      summary: t.summary || '',
+      time: t.time || ''
+    }))
+    return
+  }
   try {
     const raw = localStorage.getItem(agentChatKey())
     if (!raw) return

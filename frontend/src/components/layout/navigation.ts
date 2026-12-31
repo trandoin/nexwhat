@@ -25,7 +25,8 @@ import {
   CreditCard,
   BookOpen,
   ClipboardList,
-  Cpu
+  Cpu,
+  Flame
 } from 'lucide-vue-next'
 import type { Component } from 'vue'
 import type { PlanFeature } from '@/stores/auth'
@@ -66,6 +67,13 @@ export const navigationSections: NavSection[] = [
         name: 'nav.chat',
         path: '/chat',
         icon: MessageSquare,
+        permission: 'chat',
+        planFeature: 'core'
+      },
+      {
+        name: 'nav.leads',
+        path: '/leads',
+        icon: Flame,
         permission: 'chat',
         planFeature: 'core'
       },

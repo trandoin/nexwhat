@@ -36,6 +36,15 @@ type AgentFieldDef struct {
 	Required    bool   `json:"required"`
 }
 
+// BuilderChatTurn stores a single turn of the Agent Studio AI Builder conversation in PostgreSQL.
+type BuilderChatTurn struct {
+	Instruction string `json:"instruction"`
+	Action      string `json:"action"` // answer, propose_change, applied, discarded
+	Reply       string `json:"reply"`
+	Summary     string `json:"summary,omitempty"`
+	Time        string `json:"time"`
+}
+
 // AgentPlaybook is the structured JSON stored in AIAgent.Playbook.
 type AgentPlaybook struct {
 	Goal            string              `json:"goal"`
@@ -47,6 +56,7 @@ type AgentPlaybook struct {
 	ActivationMode  string              `json:"activation_mode"` // chatbot (default: triggered via Chatbot Workflow) | direct (replies to all messages)
 	HandoverRules   []string            `json:"handover_rules"`
 	Greeting        string              `json:"greeting"`
+	BuilderChat     []BuilderChatTurn   `json:"builder_chat,omitempty"`
 }
 
 func defaultPlaybookFromBrief(brief string) (string, AgentPlaybook) {
@@ -780,8 +790,23 @@ Return STRICT JSON (no markdown):
 		}
 	}
 
-	// Answer-only turn OR preview-before-approval turn: DO NOT mutate DB
+	// Persist Builder Chat turn into PostgreSQL so every agent permanently remembers its chat history across devices
+	nowLabel := time.Now().Format("03:04 PM")
+	currentPB.BuilderChat = append(currentPB.BuilderChat, BuilderChatTurn{
+		Instruction: instruction,
+		Action:      action,
+		Reply:       reply,
+		Summary:     summary,
+		Time:        nowLabel,
+	})
+	if len(currentPB.BuilderChat) > 30 {
+		currentPB.BuilderChat = currentPB.BuilderChat[len(currentPB.BuilderChat)-30:]
+	}
+	proposedPB.BuilderChat = currentPB.BuilderChat
+
+	// Answer-only turn OR preview-before-approval turn: persist chat history ONLY (do not bump version or mutate playbook config)
 	if action == "answer" {
+		_ = a.DB.Model(agent).Update("playbook", playbookToJSONB(currentPB))
 		return r.SendEnvelope(map[string]any{
 			"action": "answer",
 			"reply":  reply,
@@ -789,6 +814,7 @@ Return STRICT JSON (no markdown):
 		})
 	}
 	if req.Preview {
+		_ = a.DB.Model(agent).Update("playbook", playbookToJSONB(currentPB))
 		return r.SendEnvelope(map[string]any{
 			"action":            "propose_change",
 			"reply":             reply,

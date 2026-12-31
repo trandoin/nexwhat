@@ -161,6 +161,7 @@ func runServer(args []string) {
 		&models.PlatformSetting{},
 		&models.KnowledgeDocument{},
 		&models.KnowledgeChunk{},
+		&models.Lead{},
 	); err != nil {
 		lo.Warn("Incremental schema sync warning", "error", err)
 	}
@@ -933,6 +934,12 @@ func setupRoutes(g *fastglue.Fastglue, app *handlers.App, lo logf.Logger, basePa
 	g.POST("/api/knowledge/text", app.AddKnowledgeSource)
 	g.DELETE("/api/knowledge/documents/{id}", app.DeleteKnowledgeDocument)
 	g.POST("/api/knowledge/search", app.SearchKnowledgeRAG)
+
+	// Leads & Real-Time Intent Tracking (AI Agent + Chatbot Workflows)
+	g.GET("/api/leads", app.ListLeads)
+	g.PATCH("/api/leads/{id}", app.UpdateLead)
+	g.POST("/api/leads/mark-all-read", app.MarkAllLeadsRead)
+	g.DELETE("/api/leads/{id}", app.DeleteLead)
 
 	// Super Admin Authentication (Email OTP & Security Gate)
 	g.POST("/api/admin/auth/verify-passcode", app.VerifyAdminPasscode)

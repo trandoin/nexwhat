@@ -177,6 +177,9 @@ func (a *App) HandleIncomingMessageForAIAgent(
 		_ = a.DB.Model(&agent).Update("needs_human_count", agent.NeedsHumanCount+1)
 	}
 
+	// Capture or update Lead + fire real-time WS & email alerts when interest/fields are detected
+	a.upsertLeadFromConversation(orgID, contact, "ai_agent", agent.Name, updatedFields, messageText, handover)
+
 	return true
 }
 

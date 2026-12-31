@@ -785,6 +785,16 @@ func (a *App) execChatTransfer(node *ChatNode, ctx *chatNodeCtx) (nodeOutcome, e
 		a.createTransferToQueue(ctx.account, ctx.contact, models.TransferSourceFlow)
 	}
 
+	a.upsertLeadFromConversation(
+		ctx.account.OrganizationID,
+		ctx.contact,
+		"chatbot_workflow",
+		ctx.flow.Name,
+		extractSessionLeadFields(ctx.session.SessionData),
+		notes,
+		true,
+	)
+
 	ctx.session.Status = models.SessionStatusCompleted
 	return nodeOutcome{yield: true}, nil
 }
@@ -978,7 +988,38 @@ func (a *App) execChatEnd(node *ChatNode, ctx *chatNodeCtx) (nodeOutcome, error)
 		}
 		a.logSessionMessage(ctx.session.ID, models.DirectionOutgoing, msg, node.ID)
 	}
+	if fields := extractSessionLeadFields(ctx.session.SessionData); len(fields) > 0 {
+		flowName := "Chatbot Workflow"
+		if ctx.flow != nil && ctx.flow.Name != "" {
+			flowName = ctx.flow.Name
+		}
+		a.upsertLeadFromConversation(
+			ctx.account.OrganizationID,
+			ctx.contact,
+			"chatbot_workflow",
+			flowName,
+			fields,
+			"",
+			false,
+		)
+	}
 	return nodeOutcome{}, nil
+}
+
+func extractSessionLeadFields(data models.JSONB) map[string]string {
+	out := map[string]string{}
+	if data == nil {
+		return out
+	}
+	for k, v := range data {
+		if strings.HasPrefix(k, "_") || k == "current_node" || k == "path" {
+			continue
+		}
+		if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
+			out[k] = strings.TrimSpace(s)
+		}
+	}
+	return out
 }
 
 // persistChatSession writes the running session state back to the DB.
