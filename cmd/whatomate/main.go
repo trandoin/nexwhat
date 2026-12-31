@@ -937,7 +937,7 @@ func setupRoutes(g *fastglue.Fastglue, app *handlers.App, lo logf.Logger, basePa
 
 	// Leads & Real-Time Intent Tracking (AI Agent + Chatbot Workflows)
 	g.GET("/api/leads", app.ListLeads)
-	g.PATCH("/api/leads/{id}", app.UpdateLead)
+	g.PUT("/api/leads/{id}", app.UpdateLead)
 	g.POST("/api/leads/mark-all-read", app.MarkAllLeadsRead)
 	g.DELETE("/api/leads/{id}", app.DeleteLead)
 

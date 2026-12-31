@@ -486,7 +486,7 @@ export const leadsService = {
   list: (params?: { source_type?: string; intent?: string; stage?: string; needs_human?: boolean; search?: string }) =>
     api.get('/leads', { params }),
   update: (id: string, data: { stage?: string; is_read?: boolean; summary?: string }) =>
-    api.patch(`/leads/${id}`, data),
+    api.put(`/leads/${id}`, data),
   markAllRead: () => api.post('/leads/mark-all-read'),
   delete: (id: string) => api.delete(`/leads/${id}`),
 }
