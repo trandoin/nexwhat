@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"fmt"
+	"html"
 	"io"
 	"math"
 	"net/http"
@@ -81,6 +82,7 @@ func (a *App) fetchPageAsMarkdown(ctx context.Context, pageURL string) string {
 				bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 1024*1024))
 				cleaned := scriptStyleRe.ReplaceAllString(string(bodyBytes), " ")
 				cleaned = htmlTagRe.ReplaceAllString(cleaned, " ")
+				cleaned = html.UnescapeString(cleaned)
 				directText = strings.TrimSpace(multiSpaceRe.ReplaceAllString(cleaned, " "))
 			}
 			resp.Body.Close()
@@ -146,17 +148,40 @@ func (a *App) discoverSitePages(ctx context.Context, startURL string, maxPages i
 		candidates = append(candidates, norm)
 	}
 
-	// 1. Check /sitemap.xml
-	smCtx, smCancel := context.WithTimeout(ctx, 6*time.Second)
+	// 1. Check /sitemap.xml (including sitemapindex sub-sitemaps)
+	smCtx, smCancel := context.WithTimeout(ctx, 8*time.Second)
 	sitemapURL := fmt.Sprintf("%s://%s/sitemap.xml", parsed.Scheme, parsed.Host)
 	if sReq, err := http.NewRequestWithContext(smCtx, http.MethodGet, sitemapURL, nil); err == nil {
-		sReq.Header.Set("User-Agent", "NexWhat-KnowledgeBot/1.0")
+		sReq.Header.Set("User-Agent", "Mozilla/5.0 (compatible; NexWhatBot/1.0; +https://nexwhat.nexteir.in)")
 		if resp, err := a.HTTPClient.Do(sReq); err == nil {
 			if resp.StatusCode == 200 {
 				b, _ := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
-				for _, m := range sitemapLocRe.FindAllStringSubmatch(string(b), 100) {
+				smBody := string(b)
+				var subSitemaps []string
+				for _, m := range sitemapLocRe.FindAllStringSubmatch(smBody, 200) {
 					if len(m) > 1 {
-						addCandidate(m[1])
+						loc := strings.TrimSpace(m[1])
+						if strings.HasSuffix(strings.ToLower(loc), ".xml") && len(subSitemaps) < 3 {
+							subSitemaps = append(subSitemaps, loc)
+						} else {
+							addCandidate(loc)
+						}
+					}
+				}
+				for _, subURL := range subSitemaps {
+					if subReq, err := http.NewRequestWithContext(smCtx, http.MethodGet, subURL, nil); err == nil {
+						subReq.Header.Set("User-Agent", "Mozilla/5.0 (compatible; NexWhatBot/1.0; +https://nexwhat.nexteir.in)")
+						if subResp, err := a.HTTPClient.Do(subReq); err == nil {
+							if subResp.StatusCode == 200 {
+								sb, _ := io.ReadAll(io.LimitReader(subResp.Body, 512*1024))
+								for _, m := range sitemapLocRe.FindAllStringSubmatch(string(sb), 200) {
+									if len(m) > 1 {
+										addCandidate(m[1])
+									}
+								}
+							}
+							subResp.Body.Close()
+						}
 					}
 				}
 			}
@@ -165,14 +190,14 @@ func (a *App) discoverSitePages(ctx context.Context, startURL string, maxPages i
 	}
 	smCancel()
 
-	// 2. Also scan homepage links
+	// 2. Scan homepage internal links
 	hpCtx, hpCancel := context.WithTimeout(ctx, 6*time.Second)
 	if hReq, err := http.NewRequestWithContext(hpCtx, http.MethodGet, startURL, nil); err == nil {
-		hReq.Header.Set("User-Agent", "NexWhat-KnowledgeBot/1.0")
+		hReq.Header.Set("User-Agent", "Mozilla/5.0 (compatible; NexWhatBot/1.0; +https://nexwhat.nexteir.in)")
 		if resp, err := a.HTTPClient.Do(hReq); err == nil {
 			if resp.StatusCode == 200 {
 				b, _ := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
-				for _, m := range hrefLinkRe.FindAllStringSubmatch(string(b), 150) {
+				for _, m := range hrefLinkRe.FindAllStringSubmatch(string(b), 250) {
 					if len(m) > 1 {
 						addCandidate(m[1])
 					}
@@ -182,6 +207,43 @@ func (a *App) discoverSitePages(ctx context.Context, startURL string, maxPages i
 		}
 	}
 	hpCancel()
+
+	// 3. Depth-2 discovery: if fewer than maxPages found so far, scan top 4 discovered pages for deeper links
+	if len(candidates)+1 < maxPages && len(candidates) > 0 {
+		depthLimit := len(candidates)
+		if depthLimit > 4 {
+			depthLimit = 4
+		}
+		var dWG sync.WaitGroup
+		var dMu sync.Mutex
+		for i := 0; i < depthLimit; i++ {
+			target := candidates[i]
+			dWG.Add(1)
+			go func(uStr string) {
+				defer dWG.Done()
+				dCtx, dCancel := context.WithTimeout(ctx, 5*time.Second)
+				defer dCancel()
+				if dReq, err := http.NewRequestWithContext(dCtx, http.MethodGet, uStr, nil); err == nil {
+					dReq.Header.Set("User-Agent", "Mozilla/5.0 (compatible; NexWhatBot/1.0; +https://nexwhat.nexteir.in)")
+					if resp, err := a.HTTPClient.Do(dReq); err == nil {
+						if resp.StatusCode == 200 {
+							b, _ := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
+							matches := hrefLinkRe.FindAllStringSubmatch(string(b), 150)
+							dMu.Lock()
+							for _, m := range matches {
+								if len(m) > 1 {
+									addCandidate(m[1])
+								}
+							}
+							dMu.Unlock()
+						}
+						resp.Body.Close()
+					}
+				}
+			}(target)
+		}
+		dWG.Wait()
+	}
 
 	// Sort candidates so key business pages (pricing, services, about, faq, contact) come first
 	sort.SliceStable(candidates, func(i, j int) bool {
@@ -300,13 +362,13 @@ func fallbackExtractPDFText(pdfBytes []byte) string {
 
 // indexDocumentChunks splits extracted text into overlapping chunks, embeds via Vertex AI, and saves to Postgres.
 func (a *App) indexDocumentChunks(ctx context.Context, doc *models.KnowledgeDocument, extractedText string) error {
-	chunks := chunkDocumentText(extractedText, 750, 120)
+	chunks := chunkDocumentText(extractedText, 900, 120)
 	if len(chunks) == 0 {
 		return fmt.Errorf("no readable text could be extracted from this source")
 	}
-	// Cap at 60 chunks per document so indexing finishes in < 5 seconds
-	if len(chunks) > 60 {
-		chunks = chunks[:60]
+	// Cap at 150 chunks per document (~135 KB of clean text covering full multi-page sites)
+	if len(chunks) > 150 {
+		chunks = chunks[:150]
 	}
 
 	preview := extractedText
@@ -314,9 +376,9 @@ func (a *App) indexDocumentChunks(ctx context.Context, doc *models.KnowledgeDocu
 		preview = preview[:277] + "..."
 	}
 
-	// Embed chunks concurrently (6 workers) so Vertex AI embedding completes in ~1-2s
+	// Embed chunks concurrently (10 workers) so full-site Vertex AI embedding finishes quickly
 	records := make([]models.KnowledgeChunk, len(chunks))
-	sem := make(chan struct{}, 6)
+	sem := make(chan struct{}, 10)
 	var wg sync.WaitGroup
 	for i, text := range chunks {
 		wg.Add(1)
@@ -326,7 +388,7 @@ func (a *App) indexDocumentChunks(ctx context.Context, doc *models.KnowledgeDocu
 			defer func() { <-sem }()
 
 			var vec []float64
-			embCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+			embCtx, cancel := context.WithTimeout(ctx, 6*time.Second)
 			if emb, err := a.embedTextVertexAI(embCtx, body); err == nil {
 				vec = emb
 			}
@@ -559,16 +621,16 @@ func (a *App) AddKnowledgeSource(r *fastglue.Request) error {
 		}
 		maxPages := req.MaxPages
 		if maxPages <= 0 {
-			maxPages = 6
+			maxPages = 25
 		}
-		if maxPages > 10 {
-			maxPages = 10
+		if maxPages > 30 {
+			maxPages = 30
 		}
 
 		pages := a.discoverSitePages(ctx, rawURL, maxPages)
 		pageTexts := make([]string, len(pages))
 		var crawlWG sync.WaitGroup
-		crawlSem := make(chan struct{}, 4)
+		crawlSem := make(chan struct{}, 6)
 		for i, pURL := range pages {
 			crawlWG.Add(1)
 			go func(idx int, target string) {

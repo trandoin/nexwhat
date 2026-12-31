@@ -199,10 +199,10 @@ onMounted(loadDocuments)
     <div
       v-if="toast"
       :class="[
-        'p-3.5 rounded-xl border text-xs flex items-center gap-2.5',
+        'p-3.5 rounded-xl border text-xs font-medium flex items-center gap-2.5',
         toast.type === 'success'
-          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-          : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300 light:bg-emerald-50 light:border-emerald-200 light:text-emerald-800'
+          : 'bg-rose-500/10 border-rose-500/30 text-rose-300 light:bg-rose-50 light:border-rose-200 light:text-rose-800'
       ]"
     >
       <CheckCircle2 v-if="toast.type === 'success'" class="w-4 h-4 shrink-0" />
@@ -219,10 +219,10 @@ onMounted(loadDocuments)
             <button
               @click="activeTab = 'upload'"
               :class="[
-                'px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition',
+                'px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors',
                 activeTab === 'upload'
-                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                  : 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
+                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 light:bg-emerald-50 light:text-[#0A4740] light:border-emerald-300'
+                  : 'text-slate-400 hover:text-white hover:bg-white/[0.04] border border-transparent light:text-slate-600 light:hover:text-[#0A4740] light:hover:bg-slate-100'
               ]"
             >
               <Upload class="w-3.5 h-3.5" />
@@ -231,10 +231,10 @@ onMounted(loadDocuments)
             <button
               @click="activeTab = 'url'"
               :class="[
-                'px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition',
+                'px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors',
                 activeTab === 'url'
-                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                  : 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
+                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 light:bg-emerald-50 light:text-[#0A4740] light:border-emerald-300'
+                  : 'text-slate-400 hover:text-white hover:bg-white/[0.04] border border-transparent light:text-slate-600 light:hover:text-[#0A4740] light:hover:bg-slate-100'
               ]"
             >
               <Globe class="w-3.5 h-3.5" />
@@ -243,10 +243,10 @@ onMounted(loadDocuments)
             <button
               @click="activeTab = 'text'"
               :class="[
-                'px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition',
+                'px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors',
                 activeTab === 'text'
-                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                  : 'text-slate-400 hover:text-white hover:bg-white/[0.04]'
+                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 light:bg-emerald-50 light:text-[#0A4740] light:border-emerald-300'
+                  : 'text-slate-400 hover:text-white hover:bg-white/[0.04] border border-transparent light:text-slate-600 light:hover:text-[#0A4740] light:hover:bg-slate-100'
               ]"
             >
               <MessageSquareText class="w-3.5 h-3.5" />
@@ -263,8 +263,8 @@ onMounted(loadDocuments)
               :class="[
                 'border-2 border-dashed rounded-2xl p-8 text-center transition cursor-pointer',
                 dragActive
-                  ? 'border-emerald-400 bg-emerald-500/10'
-                  : 'border-white/[0.12] hover:border-emerald-500/40 bg-white/[0.02]'
+                  ? 'border-emerald-400 bg-emerald-500/10 light:bg-emerald-50'
+                  : 'border-white/[0.12] hover:border-emerald-500/40 bg-white/[0.02] light:border-slate-300 light:bg-slate-50/70 light:hover:border-emerald-500'
               ]"
             >
               <input
@@ -275,28 +275,28 @@ onMounted(loadDocuments)
                 @change="handleFileInput"
               />
               <label for="kb-file-input" class="cursor-pointer block space-y-2">
-                <div class="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center mx-auto text-emerald-400">
+                <div class="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 light:bg-emerald-50 light:border-emerald-200 flex items-center justify-center mx-auto text-emerald-500">
                   <Upload class="w-6 h-6" />
                 </div>
-                <div class="text-sm font-semibold text-white">
+                <div class="text-sm font-semibold text-white light:text-slate-900">
                   {{ selectedFile ? selectedFile.name : 'Drop your PDF brochure, price list, or catalog here' }}
                 </div>
-                <div class="text-xs text-slate-400">
+                <div class="text-xs text-slate-400 light:text-slate-500">
                   Supports PDF (including scanned PDFs), TXT, Markdown, CSV — up to 15 MB
                 </div>
               </label>
             </div>
 
-            <div v-if="selectedFile" class="flex items-center justify-between gap-3 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25">
+            <div v-if="selectedFile" class="flex items-center justify-between gap-3 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 light:bg-emerald-50 light:border-emerald-200">
               <div class="flex items-center gap-2 min-w-0">
-                <FileText class="w-4 h-4 text-emerald-400 shrink-0" />
-                <span class="text-xs font-semibold text-white truncate">{{ selectedFile.name }}</span>
-                <span class="text-[11px] text-slate-400 font-mono shrink-0">({{ formatBytes(selectedFile.size) }})</span>
+                <FileText class="w-4 h-4 text-emerald-500 shrink-0" />
+                <span class="text-xs font-semibold text-white light:text-slate-900 truncate">{{ selectedFile.name }}</span>
+                <span class="text-[11px] text-slate-400 light:text-slate-600 shrink-0">({{ formatBytes(selectedFile.size) }})</span>
               </div>
               <button
                 @click="submitUpload"
                 :disabled="uploading"
-                class="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs uppercase tracking-wider transition flex items-center justify-center gap-2 disabled:opacity-50 shrink-0"
+                class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs uppercase tracking-wider transition flex items-center justify-center gap-2 disabled:opacity-50 shrink-0"
               >
                 <Loader2 v-if="uploading" class="w-4 h-4 animate-spin" />
                 {{ uploading ? 'Indexing...' : 'Add to Knowledge Base' }}
@@ -304,7 +304,7 @@ onMounted(loadDocuments)
             </div>
           </div>
 
-          <!-- Tab 2: Website URL (Zero-friction: just paste URL, system auto-crawls key pages) -->
+          <!-- Tab 2: Website URL (Zero-friction: just paste URL, system auto-crawls full site) -->
           <div v-else-if="activeTab === 'url'" class="space-y-3">
             <div class="flex flex-col sm:flex-row gap-3">
               <input
@@ -320,11 +320,11 @@ onMounted(loadDocuments)
               >
                 <Loader2 v-if="addingSource" class="w-4 h-4 animate-spin" />
                 <Globe v-else class="w-4 h-4" />
-                {{ addingSource ? 'Indexing Website...' : 'Add Website' }}
+                {{ addingSource ? 'Crawling Site...' : 'Add Website' }}
               </button>
             </div>
-            <p class="text-[11px] text-slate-400">
-              NexWhat automatically discovers and reads your key pages (Home, Pricing, Services, About &amp; FAQs) — no setup needed.
+            <p class="text-xs text-slate-400 light:text-slate-500">
+              NexWhat automatically discovers and crawls up to 25 pages across your website (Home, Pricing, Services, Products, About, FAQs &amp; Policies) for complete AI understanding.
             </p>
           </div>
 
@@ -334,13 +334,13 @@ onMounted(loadDocuments)
               v-model="textContent"
               rows="5"
               placeholder="Paste your FAQs, product catalog details, store timings, pricing tiers, or policies here..."
-              class="w-full px-4 py-3 rounded-xl bg-black/40 border border-white/[0.1] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60"
+              class="w-full px-4 py-3 rounded-xl bg-black/40 border border-white/[0.1] text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-500/60 light:bg-white light:border-slate-300 light:text-slate-900 light:placeholder:text-slate-400"
             />
             <div class="flex justify-end">
               <button
                 @click="submitText"
                 :disabled="!textContent.trim() || addingSource"
-                class="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs uppercase tracking-wider transition flex items-center justify-center gap-2 disabled:opacity-50"
+                class="h-10 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs uppercase tracking-wider transition flex items-center justify-center gap-2 disabled:opacity-50"
               >
                 <Loader2 v-if="addingSource" class="w-4 h-4 animate-spin" />
                 {{ addingSource ? 'Indexing...' : 'Save Knowledge' }}
@@ -358,13 +358,13 @@ onMounted(loadDocuments)
             </h2>
           </div>
 
-          <div v-if="loading" class="py-10 text-center text-xs text-slate-400">
+          <div v-if="loading" class="py-10 text-center text-xs text-slate-400 light:text-slate-500">
             Loading knowledge sources...
           </div>
 
           <div
             v-else-if="documents.length === 0"
-            class="py-10 text-center border border-dashed border-white/[0.08] rounded-xl text-xs text-slate-400"
+            class="py-10 text-center border border-dashed border-white/[0.08] light:border-slate-200 rounded-xl text-xs text-slate-400 light:text-slate-500"
           >
             No business documents uploaded yet. Upload your first PDF or paste your FAQs above so your WhatsApp AI Agents answer with your exact business facts.
           </div>
@@ -373,30 +373,30 @@ onMounted(loadDocuments)
             <div
               v-for="doc in documents"
               :key="doc.id"
-              class="p-4 rounded-xl bg-white/[0.02] border border-white/[0.06] flex items-start justify-between gap-4"
+              class="p-4 rounded-xl bg-white/[0.02] border border-white/[0.06] light:bg-slate-50/70 light:border-slate-200 flex items-start justify-between gap-4"
             >
-              <div class="min-w-0 space-y-1">
+              <div class="min-w-0 space-y-1.5">
                 <div class="flex items-center gap-2 flex-wrap">
-                  <FileText class="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span class="text-sm font-semibold text-white truncate">{{ doc.title }}</span>
-                  <span class="px-2 py-0.5 rounded text-[10px] font-mono uppercase bg-white/[0.06] text-slate-300">
+                  <FileText class="w-4 h-4 text-emerald-500 shrink-0" />
+                  <span class="text-sm font-semibold text-white light:text-slate-900 truncate">{{ doc.title }}</span>
+                  <span class="px-2 py-0.5 rounded text-[10px] font-semibold uppercase bg-white/[0.06] text-slate-300 light:bg-slate-200/80 light:text-slate-700">
                     {{ doc.source_type }}
                   </span>
                   <span
                     :class="[
-                      'px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold',
+                      'px-2.5 py-0.5 rounded-full text-[11px] font-semibold',
                       doc.status === 'indexed'
-                        ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                        : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
+                        ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 light:bg-emerald-50 light:text-emerald-700 light:border-emerald-200'
+                        : 'bg-rose-500/15 text-rose-300 border border-rose-500/30 light:bg-rose-50 light:text-rose-700 light:border-rose-200'
                     ]"
                   >
                     {{ doc.status === 'indexed' ? `Indexed • ${doc.chunk_count} chunks` : doc.status }}
                   </span>
                 </div>
-                <p v-if="doc.raw_preview" class="text-xs text-slate-400 line-clamp-2">
+                <p v-if="doc.raw_preview" class="text-xs text-slate-400 light:text-slate-600 line-clamp-2 leading-relaxed">
                   {{ doc.raw_preview }}
                 </p>
-                <div class="text-[11px] text-slate-500 font-mono">
+                <div class="text-xs text-slate-500 light:text-slate-500">
                   Size: {{ formatBytes(doc.file_size) }}
                   <span v-if="doc.source_url"> • {{ doc.source_url }}</span>
                 </div>
@@ -404,7 +404,7 @@ onMounted(loadDocuments)
 
               <button
                 @click="deleteDoc(doc)"
-                class="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition shrink-0"
+                class="p-2 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 light:text-slate-500 light:hover:text-rose-600 light:hover:bg-rose-50 transition shrink-0"
                 title="Delete document"
               >
                 <Trash2 class="w-4 h-4" />
@@ -435,7 +435,7 @@ onMounted(loadDocuments)
             <button
               type="submit"
               :disabled="!searchQuery.trim() || searching"
-              class="w-full h-10 px-4 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/25 light:bg-emerald-50 light:border-emerald-200 light:text-emerald-700 light:hover:bg-emerald-100 text-xs font-bold transition flex items-center justify-center gap-2 disabled:opacity-50"
+              class="w-full h-10 px-4 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/25 light:bg-emerald-50 light:border-emerald-200 light:text-[#0A4740] light:hover:bg-emerald-100 text-xs font-semibold transition flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <Loader2 v-if="searching" class="w-3.5 h-3.5 animate-spin" />
               <Search v-else class="w-3.5 h-3.5" />
@@ -444,21 +444,21 @@ onMounted(loadDocuments)
           </form>
 
           <div v-if="hasSearched && !searching" class="space-y-2.5 pt-2">
-            <div v-if="searchMatches.length === 0" class="text-xs text-slate-400 p-3 rounded-xl bg-white/[0.02] border border-white/[0.06]">
+            <div v-if="searchMatches.length === 0" class="text-xs text-slate-400 light:text-slate-500 p-3 rounded-xl bg-white/[0.02] border border-white/[0.06] light:bg-slate-50 light:border-slate-200">
               No matching chunks found. Upload a PDF or Q&amp;A containing this topic.
             </div>
             <div
               v-for="(m, idx) in searchMatches"
               :key="`${m.document_id}-${m.chunk_index}-${idx}`"
-              class="p-3 rounded-xl bg-black/40 border border-white/[0.08] space-y-1.5"
+              class="p-3 rounded-xl bg-black/40 border border-white/[0.08] light:bg-slate-50 light:border-slate-200 space-y-1.5"
             >
               <div class="flex items-center justify-between gap-2">
-                <span class="text-[11px] font-semibold text-emerald-300 truncate">{{ m.document_title }}</span>
-                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300">
+                <span class="text-xs font-semibold text-emerald-300 light:text-[#0A4740] truncate">{{ m.document_title }}</span>
+                <span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 light:bg-emerald-100 light:text-emerald-800 shrink-0">
                   {{ Math.round(m.score * 100) }}% match
                 </span>
               </div>
-              <p class="text-[11px] text-slate-300 leading-relaxed whitespace-pre-line">
+              <p class="text-xs text-slate-300 light:text-slate-700 leading-relaxed whitespace-pre-line">
                 {{ m.content }}
               </p>
             </div>
