@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import type { ChatNode } from '@/services/api'
+import { computed, ref, onMounted } from 'vue'
+import { agentsService, type ChatNode } from '@/services/api'
 import { useTeamsStore } from '@/stores/teams'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -23,6 +23,18 @@ const emit = defineEmits<{
 
 const teamsStore = useTeamsStore()
 if (teamsStore.teams.length === 0) teamsStore.fetchTeams()
+
+const aiAgents = ref<Array<{ id: string; name: string; status: string }>>([])
+onMounted(async () => {
+  try {
+    const res = await agentsService.list()
+    const payload = res.data?.data || res.data
+    const list = Array.isArray(payload) ? payload : payload?.agents || []
+    aiAgents.value = list
+  } catch {
+    // ignore if agents unavailable
+  }
+})
 
 const config = computed(() => props.node.config || {})
 
@@ -525,15 +537,37 @@ const typeLabel: Record<string, string> = {
     <!-- transfer -->
     <template v-if="node.type === 'transfer'">
       <div class="space-y-1.5">
-        <Label class="text-xs">Body (sent before handoff)</Label>
-        <Textarea
-          :model-value="config.body || ''"
-          @update:model-value="(v: string) => updateConfig('body', v)"
-          placeholder="Connecting you with a human..."
-          class="min-h-[50px] text-xs"
-        />
+        <Label class="text-xs">Transfer To</Label>
+        <Select
+          :model-value="config.transfer_target || 'human'"
+          @update:model-value="(v: any) => updateConfig('transfer_target', v)"
+        >
+          <SelectTrigger class="h-8 text-sm"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="human">Human Team / Queue</SelectItem>
+            <SelectItem value="ai_agent">AI Agent (Autonomous Handoff)</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
-      <div class="space-y-1.5">
+
+      <div v-if="config.transfer_target === 'ai_agent'" class="space-y-1.5">
+        <Label class="text-xs">Select AI Agent</Label>
+        <Select
+          :model-value="config.ai_agent_id || '_default'"
+          @update:model-value="(v: any) => updateConfig('ai_agent_id', v === '_default' ? '' : v)"
+        >
+          <SelectTrigger class="h-8 text-sm"><SelectValue placeholder="Default Live AI Agent" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="_default">Default Live AI Agent</SelectItem>
+            <SelectItem v-for="ag in aiAgents" :key="ag.id" :value="ag.id">
+              {{ ag.name }} ({{ ag.status }})
+            </SelectItem>
+          </SelectContent>
+        </Select>
+        <p class="text-[10px] text-muted-foreground">Hands this conversation directly to your AI Agent with full Business Knowledge Base access.</p>
+      </div>
+
+      <div v-else class="space-y-1.5">
         <Label class="text-xs">Team</Label>
         <Select :model-value="config.team_id || '_general'" @update:model-value="(v: any) => updateConfig('team_id', v)">
           <SelectTrigger class="h-8 text-sm"><SelectValue placeholder="General queue" /></SelectTrigger>
@@ -545,8 +579,18 @@ const typeLabel: Record<string, string> = {
           </SelectContent>
         </Select>
       </div>
+
       <div class="space-y-1.5">
-        <Label class="text-xs">Notes (for agents)</Label>
+        <Label class="text-xs">Body (sent before handoff)</Label>
+        <Textarea
+          :model-value="config.body || ''"
+          @update:model-value="(v: string) => updateConfig('body', v)"
+          :placeholder="config.transfer_target === 'ai_agent' ? 'Connecting you with our AI Assistant...' : 'Connecting you with a human...'"
+          class="min-h-[50px] text-xs"
+        />
+      </div>
+      <div class="space-y-1.5">
+        <Label class="text-xs">Notes / Context</Label>
         <Textarea
           :model-value="config.notes || ''"
           @update:model-value="(v: string) => updateConfig('notes', v)"

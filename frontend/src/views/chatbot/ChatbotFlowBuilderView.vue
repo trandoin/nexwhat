@@ -148,6 +148,8 @@ const {
   edges,
   addNodes,
   addEdges,
+  setNodes,
+  setEdges,
   removeNodes,
   removeEdges,
   onConnect,
@@ -613,8 +615,8 @@ function loadGraph(graph: ChatFlowGraph) {
     entryNodeId.value = graph.entry_node || ''
   }
 
-  addNodes(vfNodes)
-  addEdges(vfEdges)
+  setNodes(vfNodes)
+  setEdges(vfEdges)
   spreadParallelLabels()
 
   setTimeout(() => fitView({ padding: 0.2 }), 100)
