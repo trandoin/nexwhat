@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onActivated } from 'vue'
+import { useRouter } from 'vue-router'
 import {
   integrationsService,
   teamsService,
   usersService,
   type OrgIntegrationItem,
-  type MeetingAutomationSettings,
   type ScheduledMeetingItem
 } from '@/services/api'
 import { Button } from '@/components/ui/button'
@@ -21,7 +21,6 @@ import {
   CheckCircle2,
   XCircle,
   Search,
-  Settings2,
   Users,
   Mail,
   ExternalLink,
@@ -30,54 +29,41 @@ import {
   Zap,
   MessageSquare,
   Clock,
-  ShieldCheck
+  Lock
 } from 'lucide-vue-next'
+
+const router = useRouter()
 
 const loading = ref(true)
 const saving = ref(false)
 const testing = ref(false)
-const savingMeeting = ref(false)
 
-const activeTopTab = ref<'catalog' | 'meeting_rules' | 'meetings'>('catalog')
+const activeTopTab = ref<'catalog' | 'meetings'>('catalog')
 const activeCategory = ref<string>('all')
 const searchQuery = ref('')
 
 const integrations = ref<OrgIntegrationItem[]>([])
 const meetings = ref<ScheduledMeetingItem[]>([])
-const teams = ref<Array<{ id: string; name: string; members?: any[] }>>([])
+const teams = ref<Array<{ id: string; name: string }>>([])
 const users = ref<Array<{ id: string; name: string; email: string }>>([])
 
-const meetingSettings = ref<MeetingAutomationSettings>({
-  auto_schedule: true,
-  default_duration_mins: 30,
-  timezone: 'Asia/Kolkata',
-  cc_team_ids: [],
-  cc_user_ids: [],
-  cc_emails: [],
-  send_whatsapp_confirm: true,
-  send_email_invite: true,
-  confirmation_template:
-    '✅ *Meeting Confirmed!*\n\nHi {{name}}, your meeting has been scheduled.\n\n📅 *Date & Time:* {{date_time}}\n🔗 *Meeting Link:* {{meeting_link}}\n📧 *Calendar Invite Sent To:* {{email}}\n\nWe look forward to speaking with you!'
-})
-const extraCCEmailsText = ref('')
-
-// Right-side Config Drawer state
+// Right-side Connector Drawer state
 const activeProvider = ref<OrgIntegrationItem | null>(null)
 const formEnabled = ref(true)
 const formAccountEmail = ref('')
-const formConfig = ref<Record<string, string>>({})
+const formConfig = ref<Record<string, any>>({})
+const formExtraCCEmails = ref('')
 
 interface FieldDef {
   key: string
   label: string
   placeholder: string
   secret?: boolean
-  hint?: string
 }
 
 const providerFieldDefs: Record<string, { fields: FieldDef[]; guide: string }> = {
   google_calendar: {
-    guide: 'Connect your organization Google Calendar to auto-create events with Google Meet links & email invites when WhatsApp leads request a callback or demo.',
+    guide: 'Connect Google Calendar & Meet to auto-book meetings, generate Google Meet links, CC your Teams, and send instant WhatsApp confirmations.',
     fields: [
       { key: 'client_id', label: 'Google OAuth Client ID', placeholder: 'xxxx.apps.googleusercontent.com' },
       { key: 'client_secret', label: 'Google OAuth Client Secret', placeholder: 'GOCSPX-...', secret: true },
@@ -87,7 +73,7 @@ const providerFieldDefs: Record<string, { fields: FieldDef[]; guide: string }> =
     ]
   },
   outlook_calendar: {
-    guide: 'Connect Microsoft 365 / Outlook Calendar via Microsoft Graph to auto-book Teams meetings and invite clients + CC teams.',
+    guide: 'Connect Microsoft Outlook & Teams via Microsoft Graph to auto-schedule Teams meetings and invite clients + CC teams.',
     fields: [
       { key: 'tenant_id', label: 'Microsoft Tenant ID', placeholder: 'common or your-tenant-id' },
       { key: 'client_id', label: 'Application (Client) ID', placeholder: 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' },
@@ -97,14 +83,14 @@ const providerFieldDefs: Record<string, { fields: FieldDef[]; guide: string }> =
     ]
   },
   calcom: {
-    guide: 'Share your Cal.com or Calendly scheduling link automatically in WhatsApp confirmations alongside .ics calendar invites.',
+    guide: 'Connect Cal.com / Calendly to share instant booking links and send calendar invites over WhatsApp & email.',
     fields: [
       { key: 'booking_url', label: 'Booking Link URL', placeholder: 'https://cal.com/your-team/30min' },
       { key: 'api_key', label: 'API Key (optional)', placeholder: 'cal_live_...', secret: true }
     ]
   },
   zoom: {
-    guide: 'Create unique Zoom meeting links automatically via Zoom Server-to-Server OAuth for every booked WhatsApp callback.',
+    guide: 'Connect Zoom Server-to-Server OAuth to generate unique Zoom meeting links automatically for WhatsApp leads.',
     fields: [
       { key: 'account_id', label: 'Zoom Account ID', placeholder: 'Account ID' },
       { key: 'client_id', label: 'Client ID', placeholder: 'Client ID' },
@@ -113,7 +99,7 @@ const providerFieldDefs: Record<string, { fields: FieldDef[]; guide: string }> =
     ]
   },
   google_sheets: {
-    guide: 'Paste a Google Apps Script Web App URL (or Make/Zapier Google Sheets webhook) to append every captured WhatsApp lead and meeting automatically.',
+    guide: 'Connect Google Sheets via Apps Script Web App URL or Webhook to append captured leads & orders automatically.',
     fields: [
       { key: 'webhook_url', label: 'Apps Script / Webhook URL', placeholder: 'https://script.google.com/macros/s/.../exec' },
       { key: 'sheet_name', label: 'Sheet Tab Name (optional)', placeholder: 'WhatsApp Leads' },
@@ -121,34 +107,34 @@ const providerFieldDefs: Record<string, { fields: FieldDef[]; guide: string }> =
     ]
   },
   hubspot: {
-    guide: 'Create a HubSpot Private App with crm.objects.contacts.write scope to auto-sync WhatsApp leads into HubSpot.',
+    guide: 'Connect HubSpot Private App to automatically sync WhatsApp leads and customer details into HubSpot Contacts.',
     fields: [
       { key: 'access_token', label: 'Private App Access Token', placeholder: 'pat-na1-...', secret: true }
     ]
   },
   zoho_crm: {
-    guide: 'Forward qualified WhatsApp leads and meeting bookings directly into Zoho CRM via Zoho Flow or Webhook URL.',
+    guide: 'Connect Zoho CRM via Zoho Flow / Webhook URL to push qualified leads and orders automatically.',
     fields: [
       { key: 'webhook_url', label: 'Zoho Flow / Webhook URL', placeholder: 'https://flow.zoho.in/...' },
       { key: 'webhook_secret', label: 'Secret Header (optional)', placeholder: 'Optional secret', secret: true }
     ]
   },
   salesforce: {
-    guide: 'Send real-time WhatsApp lead payloads into Salesforce via Platform Event / Flow Webhook.',
+    guide: 'Connect Salesforce Flow / Webhook URL to sync WhatsApp leads and intent summaries automatically.',
     fields: [
       { key: 'webhook_url', label: 'Salesforce Webhook URL', placeholder: 'https://your-instance.salesforce.com/...' },
       { key: 'webhook_secret', label: 'Secret Header (optional)', placeholder: 'Optional secret', secret: true }
     ]
   },
   shopify: {
-    guide: 'Connect your Shopify store for automated WhatsApp order confirmations, tracking replies, and cart recovery.',
+    guide: 'Connect your Shopify store to sync products into E-Commerce Hub, send product cards in WhatsApp, and automate order alerts.',
     fields: [
       { key: 'store_domain', label: 'Shopify Store Domain', placeholder: 'your-store.myshopify.com' },
       { key: 'access_token', label: 'Admin API Access Token', placeholder: 'shpat_...', secret: true }
     ]
   },
   woocommerce: {
-    guide: 'Connect your WooCommerce store to send order updates and answer customer order queries over WhatsApp.',
+    guide: 'Connect WooCommerce to sync store products into E-Commerce Hub and automate WhatsApp order notifications.',
     fields: [
       { key: 'store_url', label: 'Store URL', placeholder: 'https://yourstore.com' },
       { key: 'consumer_key', label: 'Consumer Key', placeholder: 'ck_...' },
@@ -156,32 +142,54 @@ const providerFieldDefs: Record<string, { fields: FieldDef[]; guide: string }> =
     ]
   },
   razorpay: {
-    guide: 'Enable Razorpay credentials for generating WhatsApp payment links and receiving payment confirmations.',
+    guide: 'Connect Razorpay to generate instant UPI/Card payment links directly inside WhatsApp chats and E-Commerce Hub.',
     fields: [
       { key: 'key_id', label: 'Razorpay Key ID', placeholder: 'rzp_live_...' },
       { key: 'key_secret', label: 'Razorpay Key Secret', placeholder: 'Key Secret', secret: true }
     ]
   },
   stripe: {
-    guide: 'Connect Stripe to create checkout payment links for international customers on WhatsApp.',
+    guide: 'Connect Stripe to generate checkout payment links for international customers on WhatsApp.',
     fields: [
       { key: 'secret_key', label: 'Stripe Secret Key', placeholder: 'sk_live_...', secret: true }
     ]
   },
   slack: {
-    guide: 'Paste a Slack or Microsoft Teams Incoming Webhook URL to receive instant Hot Lead and Meeting Booked alerts in your team channel.',
+    guide: 'Connect Slack / MS Teams Incoming Webhook to receive real-time Hot Lead, Meeting, and Paid Order alerts.',
     fields: [
       { key: 'webhook_url', label: 'Incoming Webhook URL', placeholder: 'https://hooks.slack.com/services/...' }
     ]
   },
   zapier_webhook: {
-    guide: 'Connect Zapier, Make.com, Pabbly, or n8n to trigger custom automations whenever a WhatsApp lead or meeting event occurs.',
+    guide: 'Connect Zapier, Make.com, Pabbly, or n8n to trigger custom external automations on WhatsApp events.',
     fields: [
       { key: 'webhook_url', label: 'Webhook URL', placeholder: 'https://hooks.zapier.com/hooks/catch/...' },
       { key: 'webhook_secret', label: 'Signing Secret (optional)', placeholder: 'Optional secret', secret: true }
     ]
   }
 }
+
+const providerBrandMeta: Record<string, { logo: string; bg: string }> = {
+  google_calendar: { logo: 'https://api.iconify.design/logos/google-calendar.svg', bg: 'bg-white light:bg-slate-50' },
+  outlook_calendar: { logo: 'https://api.iconify.design/vscode-icons/file-type-outlook.svg', bg: 'bg-white light:bg-slate-50' },
+  calcom: { logo: 'https://api.iconify.design/simple-icons/caldotcom.svg?color=%23111827', bg: 'bg-white light:bg-slate-50' },
+  zoom: { logo: 'https://api.iconify.design/logos/zoom-icon.svg', bg: 'bg-white light:bg-slate-50' },
+  google_sheets: { logo: 'https://api.iconify.design/simple-icons/googlesheets.svg?color=%230F9D58', bg: 'bg-white light:bg-slate-50' },
+  hubspot: { logo: 'https://api.iconify.design/logos/hubspot.svg', bg: 'bg-white light:bg-slate-50' },
+  zoho_crm: { logo: 'https://api.iconify.design/logos/zoho.svg', bg: 'bg-white light:bg-slate-50' },
+  salesforce: { logo: 'https://api.iconify.design/logos/salesforce.svg', bg: 'bg-white light:bg-slate-50' },
+  shopify: { logo: 'https://api.iconify.design/logos/shopify.svg', bg: 'bg-white light:bg-slate-50' },
+  woocommerce: { logo: 'https://api.iconify.design/logos/woocommerce-icon.svg', bg: 'bg-white light:bg-slate-50' },
+  razorpay: { logo: 'https://api.iconify.design/simple-icons/razorpay.svg?color=%233395FF', bg: 'bg-white light:bg-slate-50' },
+  stripe: { logo: 'https://api.iconify.design/logos/stripe.svg', bg: 'bg-white light:bg-slate-50' },
+  slack: { logo: 'https://api.iconify.design/logos/slack-icon.svg', bg: 'bg-white light:bg-slate-50' },
+  zapier_webhook: { logo: 'https://api.iconify.design/logos/zapier-icon.svg', bg: 'bg-white light:bg-slate-50' }
+}
+
+const brokenLogos = ref<Record<string, boolean>>({})
+
+const DEFAULT_MEETING_TEMPLATE =
+  '✅ *Meeting Confirmed!*\n\nHi {{name}}, your meeting has been scheduled.\n\n📅 *Date & Time:* {{date_time}}\n🔗 *Meeting Link:* {{meeting_link}}\n📧 *Calendar Invite Sent To:* {{email}}\n\nWe look forward to speaking with you!'
 
 async function loadAll(silent = false) {
   if (!silent && integrations.value.length === 0) loading.value = true
@@ -195,16 +203,6 @@ async function loadAll(silent = false) {
     const payload = (intRes.data as any)?.data || intRes.data
     integrations.value = payload?.integrations || []
     meetings.value = payload?.meetings || []
-    if (payload?.meeting_settings) {
-      meetingSettings.value = {
-        ...meetingSettings.value,
-        ...payload.meeting_settings,
-        cc_team_ids: Array.isArray(payload.meeting_settings.cc_team_ids) ? payload.meeting_settings.cc_team_ids : [],
-        cc_user_ids: Array.isArray(payload.meeting_settings.cc_user_ids) ? payload.meeting_settings.cc_user_ids : [],
-        cc_emails: Array.isArray(payload.meeting_settings.cc_emails) ? payload.meeting_settings.cc_emails : []
-      }
-      extraCCEmailsText.value = (meetingSettings.value.cc_emails || []).join(', ')
-    }
 
     const tPayload = (teamsRes.data as any)?.data || teamsRes.data
     teams.value = Array.isArray(tPayload) ? tPayload : tPayload?.teams || []
@@ -219,13 +217,19 @@ async function loadAll(silent = false) {
 }
 
 const connectedCount = computed(() => integrations.value.filter(i => i.is_enabled).length)
+const hasCalendarConnected = computed(() =>
+  integrations.value.some(i => i.category === 'calendar' && i.is_enabled) || meetings.value.length > 0
+)
+const hasCommerceConnected = computed(() =>
+  integrations.value.some(i => (i.category === 'ecommerce' || i.category === 'payments') && i.is_enabled)
+)
 
 const filteredIntegrations = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
   return integrations.value.filter(item => {
     if (activeCategory.value !== 'all' && item.category !== activeCategory.value) return false
     if (q) {
-      const hay = `${item.display_name} ${item.description} ${item.provider} ${item.category}`.toLowerCase()
+      const hay = `${item.display_name} ${item.provider} ${item.category}`.toLowerCase()
       if (!hay.includes(q)) return false
     }
     return true
@@ -236,12 +240,83 @@ function openConfigDrawer(item: OrgIntegrationItem) {
   activeProvider.value = item
   formEnabled.value = item.is_enabled || true
   formAccountEmail.value = item.account_email || ''
-  const cfg: Record<string, string> = {}
+
+  const saved = item.config || {}
+  const cfg: Record<string, any> = {}
   const defs = providerFieldDefs[item.provider]?.fields || []
   for (const f of defs) {
-    cfg[f.key] = String(item.config?.[f.key] ?? '')
+    cfg[f.key] = String(saved[f.key] ?? '')
   }
+
+  // Category-specific inline workflow settings (live inside each connector!)
+  if (item.category === 'calendar') {
+    cfg.auto_schedule = saved.auto_schedule ?? true
+    cfg.default_duration_mins = Number(saved.default_duration_mins) || 30
+    cfg.timezone = saved.timezone || 'Asia/Kolkata'
+    cfg.cc_team_ids = Array.isArray(saved.cc_team_ids) ? [...saved.cc_team_ids] : []
+    cfg.cc_user_ids = Array.isArray(saved.cc_user_ids) ? [...saved.cc_user_ids] : []
+    cfg.send_whatsapp_confirm = saved.send_whatsapp_confirm ?? true
+    cfg.send_email_invite = saved.send_email_invite ?? true
+    cfg.confirmation_template = saved.confirmation_template || DEFAULT_MEETING_TEMPLATE
+    formExtraCCEmails.value = Array.isArray(saved.cc_emails) ? saved.cc_emails.join(', ') : ''
+  } else if (item.category === 'ecommerce') {
+    cfg.auto_sync_products = saved.auto_sync_products ?? true
+    cfg.send_order_confirmation = saved.send_order_confirmation ?? true
+    cfg.abandoned_cart_reminder = saved.abandoned_cart_reminder ?? false
+    cfg.abandoned_cart_delay_mins = Number(saved.abandoned_cart_delay_mins) || 30
+  } else if (item.category === 'payments') {
+    cfg.auto_send_payment_link = saved.auto_send_payment_link ?? true
+    cfg.default_currency = saved.default_currency || (item.provider === 'razorpay' ? 'INR' : 'USD')
+    cfg.allow_cod = saved.allow_cod ?? true
+    cfg.send_payment_receipt = saved.send_payment_receipt ?? true
+  } else if (item.category === 'crm') {
+    cfg.sync_scope = saved.sync_scope || 'all_leads'
+    cfg.sync_meetings = saved.sync_meetings ?? true
+    cfg.sync_orders = saved.sync_orders ?? true
+  } else if (item.category === 'notifications') {
+    cfg.notify_hot_lead = saved.notify_hot_lead ?? true
+    cfg.notify_meeting_booked = saved.notify_meeting_booked ?? true
+    cfg.notify_new_order = saved.notify_new_order ?? true
+    cfg.notify_payment_paid = saved.notify_payment_paid ?? true
+  }
+
   formConfig.value = cfg
+}
+
+// Check whether user has entered at least one credential (or connector is already connected) before unlocking workflow settings
+const hasRequiredCredentials = computed(() => {
+  if (!activeProvider.value) return false
+  if (activeProvider.value.is_enabled) return true
+  const defs = providerFieldDefs[activeProvider.value.provider]?.fields || []
+  if (defs.length === 0) return true
+  return defs.some(f => String(formConfig.value[f.key] || '').trim().length > 0)
+})
+
+function toggleTeamCC(teamId: string) {
+  const arr: string[] = formConfig.value.cc_team_ids || []
+  const idx = arr.indexOf(teamId)
+  if (idx >= 0) arr.splice(idx, 1)
+  else arr.push(teamId)
+  formConfig.value.cc_team_ids = [...arr]
+}
+
+function toggleUserCC(userId: string) {
+  const arr: string[] = formConfig.value.cc_user_ids || []
+  const idx = arr.indexOf(userId)
+  if (idx >= 0) arr.splice(idx, 1)
+  else arr.push(userId)
+  formConfig.value.cc_user_ids = [...arr]
+}
+
+function buildPayloadConfig() {
+  const cfg = { ...formConfig.value }
+  if (activeProvider.value?.category === 'calendar') {
+    cfg.cc_emails = formExtraCCEmails.value
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean)
+  }
+  return cfg
 }
 
 async function saveProviderConfig() {
@@ -251,9 +326,9 @@ async function saveProviderConfig() {
     await integrationsService.upsert(activeProvider.value.provider, {
       is_enabled: formEnabled.value,
       account_email: formAccountEmail.value,
-      config: { ...formConfig.value }
+      config: buildPayloadConfig()
     })
-    toast.success(`${activeProvider.value.display_name} saved!`)
+    toast.success(`${activeProvider.value.display_name} connected & rules saved!`)
     await loadAll(true)
     activeProvider.value = null
   } catch (err: any) {
@@ -270,7 +345,7 @@ async function testProviderConnection() {
     await integrationsService.upsert(activeProvider.value.provider, {
       is_enabled: formEnabled.value,
       account_email: formAccountEmail.value,
-      config: { ...formConfig.value }
+      config: buildPayloadConfig()
     })
     const res = await integrationsService.test(activeProvider.value.provider)
     const msg = (res.data as any)?.data?.message || 'Connection verified!'
@@ -296,41 +371,6 @@ async function disconnectProvider() {
   }
 }
 
-function toggleTeam(teamId: string) {
-  const arr = meetingSettings.value.cc_team_ids
-  const idx = arr.indexOf(teamId)
-  if (idx >= 0) arr.splice(idx, 1)
-  else arr.push(teamId)
-}
-
-function toggleUser(userId: string) {
-  const arr = meetingSettings.value.cc_user_ids
-  const idx = arr.indexOf(userId)
-  if (idx >= 0) arr.splice(idx, 1)
-  else arr.push(userId)
-}
-
-async function saveMeetingSettings() {
-  savingMeeting.value = true
-  try {
-    const emails = extraCCEmailsText.value
-      .split(',')
-      .map(s => s.trim())
-      .filter(Boolean)
-    meetingSettings.value.cc_emails = emails
-
-    await integrationsService.upsert('meeting_automation', {
-      is_enabled: meetingSettings.value.auto_schedule,
-      config: { ...meetingSettings.value }
-    })
-    toast.success('Meeting automation & CC team rules saved!')
-  } catch (err: any) {
-    toast.error(err?.response?.data?.message || 'Failed to save meeting settings')
-  } finally {
-    savingMeeting.value = false
-  }
-}
-
 function categoryIcon(cat: string) {
   switch (cat) {
     case 'calendar':
@@ -346,25 +386,6 @@ function categoryIcon(cat: string) {
   }
 }
 
-const providerBrandMeta: Record<string, { logo: string; bg: string }> = {
-  google_calendar: { logo: 'https://api.iconify.design/logos/google-calendar.svg', bg: 'bg-white light:bg-slate-50' },
-  outlook_calendar: { logo: 'https://api.iconify.design/vscode-icons/file-type-outlook.svg', bg: 'bg-white light:bg-slate-50' },
-  calcom: { logo: 'https://api.iconify.design/simple-icons/caldotcom.svg?color=%23111827', bg: 'bg-white light:bg-slate-50' },
-  zoom: { logo: 'https://api.iconify.design/logos/zoom-icon.svg', bg: 'bg-white light:bg-slate-50' },
-  google_sheets: { logo: 'https://api.iconify.design/simple-icons/googlesheets.svg?color=%230F9D58', bg: 'bg-white light:bg-slate-50' },
-  hubspot: { logo: 'https://api.iconify.design/logos/hubspot.svg', bg: 'bg-white light:bg-slate-50' },
-  zoho_crm: { logo: 'https://api.iconify.design/logos/zoho.svg', bg: 'bg-white light:bg-slate-50' },
-  salesforce: { logo: 'https://api.iconify.design/logos/salesforce.svg', bg: 'bg-white light:bg-slate-50' },
-  shopify: { logo: 'https://api.iconify.design/logos/shopify.svg', bg: 'bg-white light:bg-slate-50' },
-  woocommerce: { logo: 'https://api.iconify.design/logos/woocommerce-icon.svg', bg: 'bg-white light:bg-slate-50' },
-  razorpay: { logo: 'https://api.iconify.design/simple-icons/razorpay.svg?color=%233395FF', bg: 'bg-white light:bg-slate-50' },
-  stripe: { logo: 'https://api.iconify.design/logos/stripe.svg', bg: 'bg-white light:bg-slate-50' },
-  slack: { logo: 'https://api.iconify.design/logos/slack-icon.svg', bg: 'bg-white light:bg-slate-50' },
-  zapier_webhook: { logo: 'https://api.iconify.design/logos/zapier-icon.svg', bg: 'bg-white light:bg-slate-50' }
-}
-
-const brokenLogos = ref<Record<string, boolean>>({})
-
 function formatTime(ts?: string) {
   if (!ts) return '—'
   const d = new Date(ts)
@@ -377,7 +398,7 @@ onActivated(() => loadAll(true))
 </script>
 
 <template>
-  <div class="p-6 max-w-[1440px] mx-auto space-y-6">
+  <div class="p-6 max-w-[1440px] mx-auto space-y-5">
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
@@ -385,18 +406,26 @@ onActivated(() => loadAll(true))
           <span class="h-9 w-9 rounded-xl bg-[#0A4740] text-emerald-300 flex items-center justify-center">
             <Plug class="h-5 w-5" />
           </span>
-          Integrations &amp; Auto-Meeting Hub
+          Integrations
         </h1>
         <p class="text-sm text-slate-400 light:text-slate-500 mt-1">
-          Organization-specific integrations for WhatsApp — auto-schedule Google Meet / Outlook Teams meetings, CC your Teams, and sync Leads to CRM &amp; Sheets.
+          Connect apps for your organization — each connector unlocks its own automation rules once connected.
         </p>
       </div>
 
-      <div class="flex items-center gap-2.5 shrink-0">
+      <div class="flex items-center gap-2.5 shrink-0 flex-wrap">
+        <Button
+          v-if="hasCommerceConnected"
+          variant="outline"
+          size="sm"
+          class="h-10 gap-1.5"
+          @click="router.push('/ecommerce')"
+        >
+          <ShoppingBag class="h-3.5 w-3.5 text-emerald-600" />
+          Open E-Commerce Hub
+        </Button>
         <div class="px-3.5 py-2 rounded-xl bg-white/[0.03] border border-white/[0.08] light:bg-white light:border-slate-200 text-xs flex items-center gap-3">
-          <span><strong class="text-emerald-600">{{ connectedCount }}</strong> Active</span>
-          <span class="text-slate-300">|</span>
-          <span><strong class="text-teal-600">{{ meetings.length }}</strong> Meetings</span>
+          <span><strong class="text-emerald-600">{{ connectedCount }}</strong> Connected</span>
         </div>
         <Button variant="outline" size="sm" class="h-10 gap-1.5" @click="loadAll(false)">
           <RefreshCw class="h-3.5 w-3.5" />
@@ -405,7 +434,7 @@ onActivated(() => loadAll(true))
       </div>
     </div>
 
-    <!-- Top Horizontal Navigation Tabs -->
+    <!-- Top Tabs (Scheduled Meetings appears only once a Calendar connector is connected) -->
     <div class="flex items-center gap-2 border-b border-white/[0.08] light:border-slate-200 pb-3 flex-wrap">
       <button
         type="button"
@@ -418,22 +447,10 @@ onActivated(() => loadAll(true))
         ]"
       >
         <Plug class="h-3.5 w-3.5" />
-        All Integrations ({{ integrations.length }})
+        Connectors ({{ integrations.length }})
       </button>
       <button
-        type="button"
-        @click="activeTopTab = 'meeting_rules'"
-        :class="[
-          'px-4 h-10 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition',
-          activeTopTab === 'meeting_rules'
-            ? 'bg-[#0A4740] text-white'
-            : 'bg-white/[0.03] light:bg-white border border-white/10 light:border-slate-200 text-slate-400 light:text-slate-600 hover:border-emerald-400'
-        ]"
-      >
-        <Settings2 class="h-3.5 w-3.5" />
-        Auto-Meeting &amp; CC Team Rules
-      </button>
-      <button
+        v-if="hasCalendarConnected"
         type="button"
         @click="activeTopTab = 'meetings'"
         :class="[
@@ -448,8 +465,8 @@ onActivated(() => loadAll(true))
       </button>
     </div>
 
-    <!-- TAB 1: INTEGRATIONS CATALOG -->
-    <div v-if="activeTopTab === 'catalog'" class="space-y-5">
+    <!-- TAB 1: COMPACT BRAND-LOGO CONNECTOR GRID -->
+    <div v-if="activeTopTab === 'catalog'" class="space-y-4">
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div class="flex items-center gap-1.5 flex-wrap">
           <button
@@ -477,7 +494,7 @@ onActivated(() => loadAll(true))
 
         <div class="relative w-full md:w-72">
           <Search class="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <Input v-model="searchQuery" placeholder="Search integrations..." class="pl-9 h-10 text-xs" />
+          <Input v-model="searchQuery" placeholder="Search apps..." class="pl-9 h-10 text-xs" />
         </div>
       </div>
 
@@ -550,171 +567,7 @@ onActivated(() => loadAll(true))
       </div>
     </div>
 
-    <!-- TAB 2: AUTO-MEETING & CC TEAM RULES -->
-    <div v-else-if="activeTopTab === 'meeting_rules'" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <div class="lg:col-span-2 rounded-2xl border border-white/[0.08] light:border-slate-200 bg-[#0d121d] light:bg-white p-6 space-y-6">
-        <div class="flex items-start justify-between gap-4 border-b border-white/[0.08] light:border-slate-100 pb-4">
-          <div>
-            <h2 class="text-base font-bold text-white light:text-slate-900 flex items-center gap-2">
-              <Zap class="h-4 w-4 text-emerald-600" />
-              Automatic Meeting Scheduling Workflow
-            </h2>
-            <p class="text-xs text-slate-400 light:text-slate-500 mt-1">
-              When a customer gives a callback/meeting slot on WhatsApp (e.g. "Tomorrow 11 AM") and a Calendar integration is enabled, NexWhat books the meeting, CC's your selected Team &amp; people, and replies immediately on WhatsApp with the join link.
-            </p>
-          </div>
-          <label class="inline-flex items-center gap-2 text-xs font-semibold text-white light:text-slate-800 shrink-0 cursor-pointer">
-            <input type="checkbox" v-model="meetingSettings.auto_schedule" class="h-4 w-4 accent-emerald-600 rounded" />
-            Auto-Schedule ON
-          </label>
-        </div>
-
-        <!-- Duration & Timezone -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div class="space-y-1.5">
-            <label class="text-xs font-semibold text-slate-300 light:text-slate-700">Default Meeting Duration</label>
-            <select
-              v-model="meetingSettings.default_duration_mins"
-              class="w-full h-10 rounded-xl border border-white/10 light:border-slate-200 bg-black/30 light:bg-white px-3 text-xs text-white light:text-slate-800"
-            >
-              <option :value="15">15 minutes</option>
-              <option :value="30">30 minutes (Recommended)</option>
-              <option :value="45">45 minutes</option>
-              <option :value="60">60 minutes</option>
-            </select>
-          </div>
-          <div class="space-y-1.5">
-            <label class="text-xs font-semibold text-slate-300 light:text-slate-700">Organization Timezone</label>
-            <select
-              v-model="meetingSettings.timezone"
-              class="w-full h-10 rounded-xl border border-white/10 light:border-slate-200 bg-black/30 light:bg-white px-3 text-xs text-white light:text-slate-800"
-            >
-              <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
-              <option value="Asia/Dubai">Asia/Dubai (GST)</option>
-              <option value="Asia/Singapore">Asia/Singapore (SGT)</option>
-              <option value="Europe/London">Europe/London (GMT/BST)</option>
-              <option value="America/New_York">America/New_York (EST/EDT)</option>
-              <option value="UTC">UTC</option>
-            </select>
-          </div>
-        </div>
-
-        <!-- CC Teams from Team Feature -->
-        <div class="space-y-2">
-          <label class="text-xs font-semibold text-slate-300 light:text-slate-700 flex items-center gap-1.5">
-            <Users class="h-3.5 w-3.5 text-emerald-600" />
-            CC Organization Teams (auto-invites every active member of selected teams)
-          </label>
-          <div v-if="teams.length === 0" class="text-xs text-slate-400 light:text-slate-500 p-3 rounded-xl border border-dashed border-slate-300">
-            No teams created yet. Create teams in <strong>Settings → Team &amp; Access</strong> to CC an entire team automatically.
-          </div>
-          <div v-else class="flex flex-wrap gap-2">
-            <button
-              v-for="team in teams"
-              :key="team.id"
-              type="button"
-              @click="toggleTeam(team.id)"
-              :class="[
-                'px-3.5 py-2 rounded-xl text-xs font-semibold border transition inline-flex items-center gap-1.5',
-                meetingSettings.cc_team_ids.includes(team.id)
-                  ? 'bg-[#0A4740] text-white border-[#0A4740]'
-                  : 'bg-white/[0.03] light:bg-white border-white/10 light:border-slate-200 text-slate-300 light:text-slate-700 hover:border-emerald-400'
-              ]"
-            >
-              <Users class="h-3.5 w-3.5" />
-              {{ team.name }}
-            </button>
-          </div>
-        </div>
-
-        <!-- CC Workspace Users -->
-        <div v-if="users.length > 0" class="space-y-2">
-          <label class="text-xs font-semibold text-slate-300 light:text-slate-700 flex items-center gap-1.5">
-            <Mail class="h-3.5 w-3.5 text-emerald-600" />
-            CC Individual Team Members
-          </label>
-          <div class="flex flex-wrap gap-2">
-            <button
-              v-for="u in users"
-              :key="u.id"
-              type="button"
-              @click="toggleUser(u.id)"
-              :class="[
-                'px-3 py-1.5 rounded-xl text-xs font-medium border transition',
-                meetingSettings.cc_user_ids.includes(u.id)
-                  ? 'bg-emerald-600 text-white border-emerald-600'
-                  : 'bg-white/[0.03] light:bg-white border-white/10 light:border-slate-200 text-slate-300 light:text-slate-700 hover:border-emerald-400'
-              ]"
-            >
-              {{ u.name || u.email }} <span class="opacity-75 text-[10.5px]">({{ u.email }})</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Extra External CC Emails -->
-        <div class="space-y-1.5">
-          <label class="text-xs font-semibold text-slate-300 light:text-slate-700">Additional CC Emails (comma separated)</label>
-          <Input
-            v-model="extraCCEmailsText"
-            placeholder="founder@company.com, sales@company.com"
-            class="h-10 text-xs"
-          />
-        </div>
-
-        <!-- Instant Confirmation Toggles & Template -->
-        <div class="space-y-3 pt-2 border-t border-white/[0.08] light:border-slate-100">
-          <div class="flex items-center gap-6 flex-wrap text-xs font-semibold text-white light:text-slate-800">
-            <label class="inline-flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" v-model="meetingSettings.send_whatsapp_confirm" class="h-4 w-4 accent-emerald-600 rounded" />
-              Send Instant WhatsApp Confirmation Message
-            </label>
-            <label class="inline-flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" v-model="meetingSettings.send_email_invite" class="h-4 w-4 accent-emerald-600 rounded" />
-              Send Calendar Invite Email (.ics) to Client &amp; CC
-            </label>
-          </div>
-
-          <div class="space-y-1.5">
-            <label class="text-xs font-semibold text-slate-300 light:text-slate-700">
-              WhatsApp Confirmation Template
-              <span class="font-normal text-slate-400 ml-1">Variables: &#123;&#123;name&#125;&#125;, &#123;&#123;date_time&#125;&#125;, &#123;&#123;meeting_link&#125;&#125;, &#123;&#123;email&#125;&#125;</span>
-            </label>
-            <textarea
-              v-model="meetingSettings.confirmation_template"
-              rows="5"
-              class="w-full rounded-xl border border-white/10 light:border-slate-200 bg-black/30 light:bg-white p-3 text-xs text-white light:text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-            />
-          </div>
-        </div>
-
-        <div class="flex justify-end">
-          <Button
-            class="h-10 px-6 bg-[#0A4740] hover:bg-[#083832] text-white font-semibold text-xs"
-            :disabled="savingMeeting"
-            @click="saveMeetingSettings"
-          >
-            {{ savingMeeting ? 'Saving...' : 'Save Meeting Workflow Rules' }}
-          </Button>
-        </div>
-      </div>
-
-      <!-- How It Works Side Card -->
-      <div class="rounded-2xl border border-emerald-500/25 light:border-emerald-200 bg-emerald-500/[0.06] light:bg-emerald-50/60 p-6 space-y-4 h-fit">
-        <div class="flex items-center gap-2 text-sm font-bold text-emerald-700">
-          <ShieldCheck class="h-5 w-5" />
-          How Auto-Scheduling Works
-        </div>
-        <ol class="space-y-3 text-xs text-slate-300 light:text-slate-700 list-decimal list-inside leading-relaxed">
-          <li>Connect <strong>Google Calendar</strong>, <strong>Outlook</strong>, <strong>Zoom</strong>, or <strong>Cal.com</strong> in the <em>All Integrations</em> tab for this organization.</li>
-          <li>When a customer chats on WhatsApp and shares a preferred slot (e.g. <em>"Tomorrow 11 AM"</em>) and email, your AI Agent extracts it automatically.</li>
-          <li>NexWhat creates the calendar event, generates the <strong>Google Meet / Teams / Zoom link</strong>, and adds the client + your <strong>CC Teams &amp; people</strong>.</li>
-          <li>The customer immediately receives a <strong>WhatsApp confirmation</strong> with the meeting link and email invite confirmation!</li>
-          <li>You can also book manually anytime with 1 click from the <strong>Leads</strong> DataTable drawer.</li>
-        </ol>
-      </div>
-    </div>
-
-    <!-- TAB 3: SCHEDULED MEETINGS DATATABLE -->
+    <!-- TAB 2: SCHEDULED MEETINGS DATATABLE (Shown only when Calendar is connected) -->
     <div v-else class="rounded-2xl border border-white/[0.08] light:border-slate-200 bg-[#0d121d] light:bg-white overflow-hidden">
       <div v-if="meetings.length === 0" class="p-14 text-center space-y-2">
         <Calendar class="h-10 w-10 text-emerald-500/60 mx-auto" />
@@ -738,9 +591,7 @@ onActivated(() => loadAll(true))
           </thead>
           <tbody class="divide-y divide-white/[0.06] light:divide-slate-100">
             <tr v-for="m in meetings" :key="m.id" class="hover:bg-emerald-500/[0.04] light:hover:bg-emerald-50/50">
-              <td class="py-3.5 px-4 font-semibold text-white light:text-slate-900">
-                {{ m.title }}
-              </td>
+              <td class="py-3.5 px-4 font-semibold text-white light:text-slate-900">{{ m.title }}</td>
               <td class="py-3.5 px-3 whitespace-nowrap text-slate-300 light:text-slate-700">
                 <span class="inline-flex items-center gap-1.5">
                   <Clock class="h-3.5 w-3.5 text-emerald-600" />
@@ -760,23 +611,11 @@ onActivated(() => loadAll(true))
               </td>
               <td class="py-3.5 px-3 whitespace-nowrap">
                 <div class="flex items-center gap-1.5">
-                  <span
-                    :class="[
-                      'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold',
-                      m.whatsapp_sent ? 'bg-emerald-500/15 text-emerald-600' : 'bg-slate-500/10 text-slate-400'
-                    ]"
-                  >
-                    <MessageSquare class="h-2.5 w-2.5" />
-                    WA {{ m.whatsapp_sent ? 'Sent' : 'No' }}
+                  <span :class="['inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold', m.whatsapp_sent ? 'bg-emerald-500/15 text-emerald-600' : 'bg-slate-500/10 text-slate-400']">
+                    <MessageSquare class="h-2.5 w-2.5" /> WA {{ m.whatsapp_sent ? 'Sent' : 'No' }}
                   </span>
-                  <span
-                    :class="[
-                      'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold',
-                      m.email_invite_sent ? 'bg-teal-500/15 text-teal-600' : 'bg-slate-500/10 text-slate-400'
-                    ]"
-                  >
-                    <Mail class="h-2.5 w-2.5" />
-                    Email {{ m.email_invite_sent ? 'Sent' : 'No' }}
+                  <span :class="['inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold', m.email_invite_sent ? 'bg-teal-500/15 text-teal-600' : 'bg-slate-500/10 text-slate-400']">
+                    <Mail class="h-2.5 w-2.5" /> Email {{ m.email_invite_sent ? 'Sent' : 'No' }}
                   </span>
                 </div>
               </td>
@@ -797,18 +636,30 @@ onActivated(() => loadAll(true))
       </div>
     </div>
 
-    <!-- Right-Side Slide-Over Integration Configuration Drawer -->
+    <!-- Right-Side Slide-Over Connector & Inline Workflow Configuration Drawer -->
     <Teleport to="body">
       <div
         v-if="activeProvider"
         class="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-[2px]"
         @click.self="activeProvider = null"
       >
-        <aside class="w-full max-w-md h-full bg-[#0d121d] light:bg-white border-l border-white/10 light:border-slate-200 shadow-2xl flex flex-col overflow-hidden">
+        <aside class="w-full max-w-lg h-full bg-[#0d121d] light:bg-white border-l border-white/10 light:border-slate-200 shadow-2xl flex flex-col overflow-hidden">
+          <!-- Header -->
           <div class="px-6 py-4 bg-[#0A4740] text-white flex items-center justify-between gap-3 shrink-0">
-            <div>
-              <h2 class="text-base font-bold text-white">{{ activeProvider.display_name }}</h2>
-              <p class="text-[11px] text-emerald-200 capitalize">{{ activeProvider.category }} integration (Organization-scoped)</p>
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="h-9 w-9 rounded-xl bg-white p-1.5 flex items-center justify-center shrink-0">
+                <img
+                  v-if="providerBrandMeta[activeProvider.provider]?.logo && !brokenLogos[activeProvider.provider]"
+                  :src="providerBrandMeta[activeProvider.provider].logo"
+                  :alt="activeProvider.display_name"
+                  class="h-6 w-6 object-contain"
+                />
+                <component v-else :is="categoryIcon(activeProvider.category)" class="h-5 w-5 text-emerald-700" />
+              </div>
+              <div class="min-w-0">
+                <h2 class="text-base font-bold text-white truncate">{{ activeProvider.display_name }}</h2>
+                <p class="text-[11px] text-emerald-200 capitalize">{{ activeProvider.category }} connector</p>
+              </div>
             </div>
             <button
               type="button"
@@ -819,36 +670,249 @@ onActivated(() => loadAll(true))
             </button>
           </div>
 
-          <div class="flex-1 overflow-y-auto p-6 space-y-4">
+          <!-- Body -->
+          <div class="flex-1 overflow-y-auto p-6 space-y-5">
             <div class="rounded-xl bg-emerald-500/10 light:bg-emerald-50 border border-emerald-500/20 light:border-emerald-200 p-3.5 text-xs text-emerald-800 light:text-emerald-900 leading-relaxed">
               {{ providerFieldDefs[activeProvider.provider]?.guide || activeProvider.description }}
             </div>
 
-            <label class="flex items-center justify-between p-3 rounded-xl border border-white/10 light:border-slate-200 cursor-pointer">
-              <span class="text-xs font-semibold text-white light:text-slate-800">Enable this integration</span>
-              <input type="checkbox" v-model="formEnabled" class="h-4 w-4 accent-emerald-600 rounded" />
-            </label>
+            <!-- Step 1: Credentials -->
+            <div class="space-y-3">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 light:text-slate-500">
+                1. Connection Credentials
+              </div>
 
-            <div class="space-y-1">
-              <label class="text-[11px] font-semibold text-slate-400 light:text-slate-600">Connected Account Email / Label (optional)</label>
-              <Input v-model="formAccountEmail" placeholder="team@yourcompany.com" class="h-10 text-xs" />
+              <label class="flex items-center justify-between p-3 rounded-xl border border-white/10 light:border-slate-200 cursor-pointer">
+                <span class="text-xs font-semibold text-white light:text-slate-800">Enable Connector</span>
+                <input type="checkbox" v-model="formEnabled" class="h-4 w-4 accent-emerald-600 rounded" />
+              </label>
+
+              <div class="space-y-1">
+                <label class="text-[11px] font-semibold text-slate-400 light:text-slate-600">Account Email / Label (optional)</label>
+                <Input v-model="formAccountEmail" placeholder="team@yourcompany.com" class="h-10 text-xs" />
+              </div>
+
+              <div
+                v-for="field in (providerFieldDefs[activeProvider.provider]?.fields || [])"
+                :key="field.key"
+                class="space-y-1"
+              >
+                <label class="text-[11px] font-semibold text-slate-400 light:text-slate-600">{{ field.label }}</label>
+                <Input
+                  v-model="formConfig[field.key]"
+                  :type="field.secret ? 'password' : 'text'"
+                  :placeholder="field.placeholder"
+                  class="h-10 text-xs font-mono"
+                />
+              </div>
             </div>
 
-            <div
-              v-for="field in (providerFieldDefs[activeProvider.provider]?.fields || [])"
-              :key="field.key"
-              class="space-y-1"
-            >
-              <label class="text-[11px] font-semibold text-slate-400 light:text-slate-600">{{ field.label }}</label>
-              <Input
-                v-model="formConfig[field.key]"
-                :type="field.secret ? 'password' : 'text'"
-                :placeholder="field.placeholder"
-                class="h-10 text-xs font-mono"
-              />
+            <!-- Step 2: Connector-Specific Workflow Rules (unlocked only once credentials are entered/connected!) -->
+            <div class="pt-4 border-t border-white/[0.08] light:border-slate-200 space-y-4">
+              <div class="flex items-center justify-between">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-emerald-600 flex items-center gap-1.5">
+                  <Zap class="h-3.5 w-3.5" />
+                  2. Automation &amp; Workflow Rules
+                </div>
+                <span v-if="!hasRequiredCredentials" class="inline-flex items-center gap-1 text-[10.5px] text-slate-400">
+                  <Lock class="h-3 w-3" /> Enter credentials above to unlock
+                </span>
+              </div>
+
+              <div v-if="!hasRequiredCredentials" class="rounded-xl border border-dashed border-slate-300 light:bg-slate-50 p-4 text-xs text-slate-500 text-center">
+                Connect <strong>{{ activeProvider.display_name }}</strong> above to configure its automated workflows.
+              </div>
+
+              <!-- CALENDAR WORKFLOW RULES (inside Google Calendar / Outlook / Cal.com / Zoom) -->
+              <div v-else-if="activeProvider.category === 'calendar'" class="space-y-4">
+                <label class="flex items-center justify-between p-3 rounded-xl border border-emerald-500/25 light:border-emerald-200 bg-emerald-500/5 light:bg-emerald-50/50 cursor-pointer">
+                  <div>
+                    <div class="text-xs font-bold text-white light:text-slate-900">Auto-Schedule Meetings from WhatsApp</div>
+                    <div class="text-[11px] text-slate-400 light:text-slate-500">Automatically book when a lead shares a time slot</div>
+                  </div>
+                  <input type="checkbox" v-model="formConfig.auto_schedule" class="h-4 w-4 accent-emerald-600 rounded" />
+                </label>
+
+                <div class="grid grid-cols-2 gap-3">
+                  <div class="space-y-1">
+                    <label class="text-[11px] font-semibold text-slate-400 light:text-slate-600">Default Duration</label>
+                    <select v-model="formConfig.default_duration_mins" class="w-full h-10 rounded-xl border border-white/10 light:border-slate-200 bg-black/30 light:bg-white px-3 text-xs text-white light:text-slate-800">
+                      <option :value="15">15 minutes</option>
+                      <option :value="30">30 minutes</option>
+                      <option :value="45">45 minutes</option>
+                      <option :value="60">60 minutes</option>
+                    </select>
+                  </div>
+                  <div class="space-y-1">
+                    <label class="text-[11px] font-semibold text-slate-400 light:text-slate-600">Timezone</label>
+                    <select v-model="formConfig.timezone" class="w-full h-10 rounded-xl border border-white/10 light:border-slate-200 bg-black/30 light:bg-white px-3 text-xs text-white light:text-slate-800">
+                      <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
+                      <option value="Asia/Dubai">Asia/Dubai (GST)</option>
+                      <option value="Asia/Singapore">Asia/Singapore (SGT)</option>
+                      <option value="Europe/London">Europe/London</option>
+                      <option value="America/New_York">America/New_York</option>
+                      <option value="UTC">UTC</option>
+                    </select>
+                  </div>
+                </div>
+
+                <!-- CC Teams -->
+                <div class="space-y-1.5">
+                  <label class="text-[11px] font-semibold text-slate-400 light:text-slate-600 flex items-center gap-1.5">
+                    <Users class="h-3.5 w-3.5 text-emerald-600" /> CC Organization Teams
+                  </label>
+                  <div v-if="teams.length === 0" class="text-[11px] text-slate-400">
+                    No teams yet (create in Settings → Team &amp; Access).
+                  </div>
+                  <div v-else class="flex flex-wrap gap-1.5">
+                    <button
+                      v-for="t in teams"
+                      :key="t.id"
+                      type="button"
+                      @click="toggleTeamCC(t.id)"
+                      :class="[
+                        'px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition',
+                        (formConfig.cc_team_ids || []).includes(t.id)
+                          ? 'bg-[#0A4740] text-white border-[#0A4740]'
+                          : 'bg-white light:bg-white text-slate-700 border-slate-200 hover:border-emerald-400'
+                      ]"
+                    >
+                      {{ t.name }}
+                    </button>
+                  </div>
+                </div>
+
+                <!-- CC Users -->
+                <div v-if="users.length > 0" class="space-y-1.5">
+                  <label class="text-[11px] font-semibold text-slate-400 light:text-slate-600 flex items-center gap-1.5">
+                    <Mail class="h-3.5 w-3.5 text-emerald-600" /> CC Team Members
+                  </label>
+                  <div class="flex flex-wrap gap-1.5">
+                    <button
+                      v-for="u in users"
+                      :key="u.id"
+                      type="button"
+                      @click="toggleUserCC(u.id)"
+                      :class="[
+                        'px-2.5 py-1 rounded-lg text-[11px] font-medium border transition',
+                        (formConfig.cc_user_ids || []).includes(u.id)
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-white light:bg-white text-slate-700 border-slate-200 hover:border-emerald-400'
+                      ]"
+                    >
+                      {{ u.name || u.email }}
+                    </button>
+                  </div>
+                </div>
+
+                <div class="space-y-1">
+                  <label class="text-[11px] font-semibold text-slate-400 light:text-slate-600">Additional CC Emails (comma separated)</label>
+                  <Input v-model="formExtraCCEmails" placeholder="founder@company.com, sales@company.com" class="h-10 text-xs" />
+                </div>
+
+                <div class="flex items-center gap-5 flex-wrap text-xs text-slate-300 light:text-slate-700 font-medium">
+                  <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input type="checkbox" v-model="formConfig.send_whatsapp_confirm" class="accent-emerald-600" />
+                    WhatsApp Confirmation
+                  </label>
+                  <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input type="checkbox" v-model="formConfig.send_email_invite" class="accent-emerald-600" />
+                    Email Invite (.ics)
+                  </label>
+                </div>
+
+                <div class="space-y-1">
+                  <label class="text-[11px] font-semibold text-slate-400 light:text-slate-600">
+                    WhatsApp Confirmation Template
+                  </label>
+                  <textarea
+                    v-model="formConfig.confirmation_template"
+                    rows="4"
+                    class="w-full rounded-xl border border-white/10 light:border-slate-200 bg-black/30 light:bg-white p-3 text-xs text-white light:text-slate-800"
+                  />
+                </div>
+              </div>
+
+              <!-- E-COMMERCE WORKFLOW RULES (inside Shopify / WooCommerce) -->
+              <div v-else-if="activeProvider.category === 'ecommerce'" class="space-y-3 text-xs">
+                <label class="flex items-center justify-between p-3 rounded-xl border border-white/10 light:border-slate-200 cursor-pointer">
+                  <span class="font-semibold text-white light:text-slate-800">Auto-Sync Products into E-Commerce Hub &amp; AI Agents</span>
+                  <input type="checkbox" v-model="formConfig.auto_sync_products" class="h-4 w-4 accent-emerald-600" />
+                </label>
+                <label class="flex items-center justify-between p-3 rounded-xl border border-white/10 light:border-slate-200 cursor-pointer">
+                  <span class="font-semibold text-white light:text-slate-800">Send Instant WhatsApp Order Confirmations</span>
+                  <input type="checkbox" v-model="formConfig.send_order_confirmation" class="h-4 w-4 accent-emerald-600" />
+                </label>
+                <label class="flex items-center justify-between p-3 rounded-xl border border-white/10 light:border-slate-200 cursor-pointer">
+                  <span class="font-semibold text-white light:text-slate-800">Enable Abandoned Cart WhatsApp Reminder</span>
+                  <input type="checkbox" v-model="formConfig.abandoned_cart_reminder" class="h-4 w-4 accent-emerald-600" />
+                </label>
+              </div>
+
+              <!-- PAYMENT WORKFLOW RULES (inside Razorpay / Stripe) -->
+              <div v-else-if="activeProvider.category === 'payments'" class="space-y-3 text-xs">
+                <label class="flex items-center justify-between p-3 rounded-xl border border-white/10 light:border-slate-200 cursor-pointer">
+                  <span class="font-semibold text-white light:text-slate-800">Auto-Send Payment Link on WhatsApp Orders</span>
+                  <input type="checkbox" v-model="formConfig.auto_send_payment_link" class="h-4 w-4 accent-emerald-600" />
+                </label>
+                <div class="space-y-1">
+                  <label class="text-[11px] font-semibold text-slate-400 light:text-slate-600">Default Currency</label>
+                  <select v-model="formConfig.default_currency" class="w-full h-10 rounded-xl border border-white/10 light:border-slate-200 bg-black/30 light:bg-white px-3 text-xs text-white light:text-slate-800">
+                    <option value="INR">INR (₹)</option>
+                    <option value="USD">USD ($)</option>
+                    <option value="AED">AED</option>
+                    <option value="EUR">EUR (€)</option>
+                    <option value="GBP">GBP (£)</option>
+                  </select>
+                </div>
+                <label class="flex items-center justify-between p-3 rounded-xl border border-white/10 light:border-slate-200 cursor-pointer">
+                  <span class="font-semibold text-white light:text-slate-800">Allow Cash on Delivery (COD) Option</span>
+                  <input type="checkbox" v-model="formConfig.allow_cod" class="h-4 w-4 accent-emerald-600" />
+                </label>
+                <label class="flex items-center justify-between p-3 rounded-xl border border-white/10 light:border-slate-200 cursor-pointer">
+                  <span class="font-semibold text-white light:text-slate-800">Send WhatsApp Receipt on Payment Paid</span>
+                  <input type="checkbox" v-model="formConfig.send_payment_receipt" class="h-4 w-4 accent-emerald-600" />
+                </label>
+              </div>
+
+              <!-- CRM & SHEETS WORKFLOW RULES -->
+              <div v-else-if="activeProvider.category === 'crm'" class="space-y-3 text-xs">
+                <div class="space-y-1">
+                  <label class="text-[11px] font-semibold text-slate-400 light:text-slate-600">Lead Sync Scope</label>
+                  <select v-model="formConfig.sync_scope" class="w-full h-10 rounded-xl border border-white/10 light:border-slate-200 bg-black/30 light:bg-white px-3 text-xs text-white light:text-slate-800">
+                    <option value="all_leads">Sync All Captured Leads</option>
+                    <option value="hot_only">Sync Hot Leads Only</option>
+                  </select>
+                </div>
+                <label class="flex items-center justify-between p-3 rounded-xl border border-white/10 light:border-slate-200 cursor-pointer">
+                  <span class="font-semibold text-white light:text-slate-800">Sync Scheduled Meetings</span>
+                  <input type="checkbox" v-model="formConfig.sync_meetings" class="h-4 w-4 accent-emerald-600" />
+                </label>
+                <label class="flex items-center justify-between p-3 rounded-xl border border-white/10 light:border-slate-200 cursor-pointer">
+                  <span class="font-semibold text-white light:text-slate-800">Sync Paid E-Commerce Orders</span>
+                  <input type="checkbox" v-model="formConfig.sync_orders" class="h-4 w-4 accent-emerald-600" />
+                </label>
+              </div>
+
+              <!-- ALERTS & WEBHOOKS WORKFLOW RULES -->
+              <div v-else class="space-y-2.5 text-xs">
+                <label class="flex items-center justify-between p-3 rounded-xl border border-white/10 light:border-slate-200 cursor-pointer">
+                  <span class="font-semibold text-white light:text-slate-800">Notify on Hot Lead Captured</span>
+                  <input type="checkbox" v-model="formConfig.notify_hot_lead" class="h-4 w-4 accent-emerald-600" />
+                </label>
+                <label class="flex items-center justify-between p-3 rounded-xl border border-white/10 light:border-slate-200 cursor-pointer">
+                  <span class="font-semibold text-white light:text-slate-800">Notify on Meeting Auto-Scheduled</span>
+                  <input type="checkbox" v-model="formConfig.notify_meeting_booked" class="h-4 w-4 accent-emerald-600" />
+                </label>
+                <label class="flex items-center justify-between p-3 rounded-xl border border-white/10 light:border-slate-200 cursor-pointer">
+                  <span class="font-semibold text-white light:text-slate-800">Notify on New Order / Payment Received</span>
+                  <input type="checkbox" v-model="formConfig.notify_new_order" class="h-4 w-4 accent-emerald-600" />
+                </label>
+              </div>
             </div>
           </div>
 
+          <!-- Footer -->
           <div class="px-6 py-4 border-t border-white/[0.08] light:border-slate-200 bg-white/[0.02] light:bg-slate-50 flex items-center justify-between gap-2 shrink-0">
             <Button
               v-if="activeProvider.is_enabled"

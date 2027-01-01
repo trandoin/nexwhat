@@ -164,6 +164,7 @@ func runServer(args []string) {
 		&models.Lead{},
 		&models.OrgIntegration{},
 		&models.ScheduledMeeting{},
+		&models.CommerceOrder{},
 	); err != nil {
 		lo.Warn("Incremental schema sync warning", "error", err)
 	}
@@ -957,6 +958,16 @@ func setupRoutes(g *fastglue.Fastglue, app *handlers.App, lo logf.Logger, basePa
 	g.PUT("/api/integrations/{provider}", app.UpsertIntegration)
 	g.POST("/api/integrations/{provider}/test", app.TestIntegration)
 	g.DELETE("/api/integrations/{provider}", app.DeleteIntegration)
+
+	// E-Commerce Hub (Products, Shopify/WooCommerce Sync, Orders & Razorpay/Stripe Payment Links)
+	g.GET("/api/ecommerce/hub", app.ListEcommerceHub)
+	g.POST("/api/ecommerce/products", app.CreateEcommerceProduct)
+	g.POST("/api/ecommerce/products/sync", app.SyncEcommerceProducts)
+	g.DELETE("/api/ecommerce/products/{id}", app.DeleteEcommerceProduct)
+	g.POST("/api/ecommerce/products/{id}/send", app.SendProductToWhatsApp)
+	g.POST("/api/ecommerce/orders", app.CreateEcommerceOrder)
+	g.PUT("/api/ecommerce/orders/{id}", app.UpdateEcommerceOrder)
+	g.POST("/api/ecommerce/orders/{id}/payment-link", app.SendOrderPaymentLink)
 
 	// Super Admin Authentication (Email OTP & Security Gate)
 	g.POST("/api/admin/auth/verify-passcode", app.VerifyAdminPasscode)

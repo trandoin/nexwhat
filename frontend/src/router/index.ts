@@ -238,6 +238,12 @@ const router = createRouter({
           meta: { permission: 'settings.general', planFeature: 'core' }
         },
         {
+          path: 'ecommerce',
+          name: 'ecommerce-hub',
+          component: () => import('@/views/ecommerce/EcommerceHubView.vue'),
+          meta: { permission: 'chat', planFeature: 'core' }
+        },
+        {
           path: 'conversations/:contactId?',
           redirect: (to) => to.params.contactId ? `/chat/${to.params.contactId}` : '/chat'
         },

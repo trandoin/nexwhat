@@ -944,6 +944,23 @@ func (a *App) runAgentTurn(
 			knowledgeSnippets = append(knowledgeSnippets, fmt.Sprintf("[Doc: %s | Relevance %.2f]: %s", m.DocumentTitle, m.Score, m.Content))
 		}
 	}
+	// Auto-link E-Commerce Hub catalog products so AI Agents can recommend products & prices in chat
+	var hubProducts []models.CatalogProduct
+	if err := a.DB.Where("organization_id = ? AND is_active = true", orgID).Order("updated_at desc").Limit(15).Find(&hubProducts).Error; err == nil && len(hubProducts) > 0 {
+		var prodLines []string
+		for _, p := range hubProducts {
+			line := fmt.Sprintf("- %s (%s %.2f, SKU: %s)", p.Name, p.Currency, float64(p.Price)/100.0, p.RetailerID)
+			if p.Description != "" {
+				d := p.Description
+				if len(d) > 90 {
+					d = d[:87] + "..."
+				}
+				line += " — " + d
+			}
+			prodLines = append(prodLines, line)
+		}
+		knowledgeSnippets = append(knowledgeSnippets, "[E-Commerce Hub Products]:\n"+strings.Join(prodLines, "\n"))
+	}
 
 	pbJSON, _ := json.Marshal(pb)
 	histJSON, _ := json.Marshal(history)

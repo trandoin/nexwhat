@@ -27,7 +27,8 @@ import {
   ClipboardList,
   Cpu,
   Flame,
-  Plug
+  Plug,
+  ShoppingBag
 } from 'lucide-vue-next'
 import type { Component } from 'vue'
 import type { PlanFeature } from '@/stores/auth'
@@ -118,6 +119,13 @@ export const navigationSections: NavSection[] = [
         path: '/integrations',
         icon: Plug,
         permission: 'settings.general',
+        planFeature: 'core'
+      },
+      {
+        name: 'nav.ecommerceHub',
+        path: '/ecommerce',
+        icon: ShoppingBag,
+        permission: 'chat',
         planFeature: 'core'
       }
     ]

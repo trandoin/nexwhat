@@ -570,6 +570,53 @@ export const integrationsService = {
   disconnect: (provider: string) => api.delete(`/integrations/${provider}`),
 }
 
+export interface EcommerceProductItem {
+  id: string
+  name: string
+  description?: string
+  price: number // paise / cents
+  currency: string
+  url?: string
+  image_url?: string
+  retailer_id: string
+  is_active: boolean
+}
+
+export interface EcommerceOrderItem {
+  id: string
+  order_number: string
+  contact_id?: string
+  customer_name: string
+  phone_number: string
+  customer_email?: string
+  shipping_address?: string
+  source: string
+  items?: { items?: Array<{ product_id?: string; name: string; sku?: string; qty: number; unit_price: number }> }
+  subtotal: number
+  currency: string
+  payment_provider?: string
+  payment_link_url?: string
+  payment_status: string
+  order_status: string
+  tracking_number?: string
+  notes?: string
+  created_at?: string
+}
+
+export const ecommerceService = {
+  getHub: () => api.get('/ecommerce/hub'),
+  createProduct: (data: { name: string; description?: string; price: number; currency?: string; image_url?: string; url?: string; sku?: string }) =>
+    api.post('/ecommerce/products', data),
+  syncProducts: () => api.post('/ecommerce/products/sync'),
+  deleteProduct: (id: string) => api.delete(`/ecommerce/products/${id}`),
+  sendProductToWhatsApp: (id: string, phone_number: string) =>
+    api.post(`/ecommerce/products/${id}/send`, { phone_number }),
+  createOrder: (data: any) => api.post('/ecommerce/orders', data),
+  updateOrder: (id: string, data: { order_status?: string; payment_status?: string; tracking_number?: string; notify_customer?: boolean }) =>
+    api.put(`/ecommerce/orders/${id}`, data),
+  sendPaymentLink: (id: string) => api.post(`/ecommerce/orders/${id}/payment-link`),
+}
+
 export const agentsService = {
   list: () => api.get('/agents'),
   get: (id: string) => api.get(`/agents/${id}`),

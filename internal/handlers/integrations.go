@@ -748,13 +748,42 @@ func parseFlexibleMeetingTime(raw string, tzName string) (time.Time, error) {
 // createAndConfirmMeeting creates the meeting on the org's connected Calendar provider,
 // saves ScheduledMeeting + updates Lead, sends instant WhatsApp confirmation, and sends .ics email invites.
 func (a *App) createAndConfirmMeeting(ctx context.Context, orgID uuid.UUID, lead *models.Lead, contact *models.Contact, params meetingScheduleParams) (*models.ScheduledMeeting, error) {
-	// Load meeting automation settings
+	// Load meeting automation settings: prefer active calendar connector's inline config, fallback to legacy meeting_automation record
 	var settingsRec models.OrgIntegration
 	_ = a.DB.Where("organization_id = ? AND provider = ?", orgID, "meeting_automation").First(&settingsRec)
 
+	var calIntegrations []models.OrgIntegration
+	_ = a.DB.Where("organization_id = ? AND category = 'calendar' AND is_enabled = true", orgID).Find(&calIntegrations)
+
+	var activeCal *models.OrgIntegration
+	priority := []string{"google_calendar", "outlook_calendar", "zoom", "calcom"}
+	for _, p := range priority {
+		for i := range calIntegrations {
+			if calIntegrations[i].Provider == p {
+				activeCal = &calIntegrations[i]
+				break
+			}
+		}
+		if activeCal != nil {
+			break
+		}
+	}
+
+	effectiveCfg := models.JSONB{}
+	if settingsRec.Config != nil {
+		for k, v := range settingsRec.Config {
+			effectiveCfg[k] = v
+		}
+	}
+	if activeCal != nil && activeCal.Config != nil {
+		for k, v := range activeCal.Config {
+			effectiveCfg[k] = v
+		}
+	}
+
 	tz := params.Timezone
 	if tz == "" {
-		tz = jsonbStr(settingsRec.Config, "timezone")
+		tz = jsonbStr(effectiveCfg, "timezone")
 	}
 	if tz == "" {
 		tz = "Asia/Kolkata"
@@ -762,7 +791,7 @@ func (a *App) createAndConfirmMeeting(ctx context.Context, orgID uuid.UUID, lead
 
 	durationMins := params.DurationMins
 	if durationMins <= 0 {
-		durationMins = jsonbInt(settingsRec.Config, "default_duration_mins", 30)
+		durationMins = jsonbInt(effectiveCfg, "default_duration_mins", 30)
 	}
 
 	startTime, err := parseFlexibleMeetingTime(params.RawTimeText, tz)
@@ -786,12 +815,12 @@ func (a *App) createAndConfirmMeeting(ctx context.Context, orgID uuid.UUID, lead
 	// Resolve CC teams & people
 	teamIDs := params.OverrideTeamIDs
 	if len(teamIDs) == 0 {
-		teamIDs = jsonbStringSlice(settingsRec.Config, "cc_team_ids")
+		teamIDs = jsonbStringSlice(effectiveCfg, "cc_team_ids")
 	}
-	userIDs := jsonbStringSlice(settingsRec.Config, "cc_user_ids")
+	userIDs := jsonbStringSlice(effectiveCfg, "cc_user_ids")
 	extraCCs := params.OverrideCCs
 	if len(extraCCs) == 0 {
-		extraCCs = jsonbStringSlice(settingsRec.Config, "cc_emails")
+		extraCCs = jsonbStringSlice(effectiveCfg, "cc_emails")
 	}
 	ccEmails, ccTeamNames := a.resolveOrganizationCCAttendees(orgID, teamIDs, userIDs, extraCCs)
 
@@ -823,24 +852,6 @@ func (a *App) createAndConfirmMeeting(ctx context.Context, orgID uuid.UUID, lead
 		allAttendees = append(allAttendees, clientEmail)
 	}
 	allAttendees = append(allAttendees, ccEmails...)
-
-	// Find active Calendar integration for this org (priority: google_calendar -> outlook_calendar -> zoom -> calcom -> smtp_ics)
-	var calIntegrations []models.OrgIntegration
-	_ = a.DB.Where("organization_id = ? AND category = 'calendar' AND is_enabled = true", orgID).Find(&calIntegrations)
-
-	var activeCal *models.OrgIntegration
-	priority := []string{"google_calendar", "outlook_calendar", "zoom", "calcom"}
-	for _, p := range priority {
-		for i := range calIntegrations {
-			if calIntegrations[i].Provider == p {
-				activeCal = &calIntegrations[i]
-				break
-			}
-		}
-		if activeCal != nil {
-			break
-		}
-	}
 
 	providerUsed := "smtp_ics"
 	externalEventID := ""
@@ -913,7 +924,7 @@ func (a *App) createAndConfirmMeeting(ctx context.Context, orgID uuid.UUID, lead
 	}
 
 	// Send .ics Calendar Invite Email to client + CC team/people (if SMTP configured)
-	shouldSendEmail := jsonbBool(settingsRec.Config, "send_email_invite", true)
+	shouldSendEmail := jsonbBool(effectiveCfg, "send_email_invite", true)
 	if params.SendEmailInvite != nil {
 		shouldSendEmail = *params.SendEmailInvite
 	}
@@ -927,12 +938,12 @@ func (a *App) createAndConfirmMeeting(ctx context.Context, orgID uuid.UUID, lead
 	}
 
 	// Send immediate WhatsApp Confirmation Message with Meeting Link & Email details
-	shouldSendWA := jsonbBool(settingsRec.Config, "send_whatsapp_confirm", true)
+	shouldSendWA := jsonbBool(effectiveCfg, "send_whatsapp_confirm", true)
 	if params.SendWhatsApp != nil {
 		shouldSendWA = *params.SendWhatsApp
 	}
 	if shouldSendWA {
-		tmpl := jsonbStr(settingsRec.Config, "confirmation_template")
+		tmpl := jsonbStr(effectiveCfg, "confirmation_template")
 		if tmpl == "" {
 			tmpl = "✅ *Meeting Confirmed!*\n\nHi {{name}}, your meeting has been scheduled.\n\n📅 *Date & Time:* {{date_time}}\n🔗 *Meeting Link:* {{meeting_link}}\n📧 *Calendar Invite Sent To:* {{email}}\n\nWe look forward to speaking with you!"
 		}
