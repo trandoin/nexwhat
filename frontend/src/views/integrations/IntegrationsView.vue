@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onActivated } from 'vue'
+import { ref, computed, onMounted, onActivated, onDeactivated } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import {
   integrationsService,
@@ -156,6 +156,14 @@ const providerFieldDefs: Record<string, { fields: FieldDef[]; guide: string }> =
       { key: 'consumer_secret', label: 'Consumer Secret', placeholder: 'cs_...', secret: true }
     ]
   },
+  whatsapp_pay: {
+    guide: 'Enable native in-chat WhatsApp UPI & Checkout payments! Enter your Meta WhatsApp Manager Payment Configuration name (linked to Razorpay/PayU/UPI) and/or your Merchant UPI ID for instant UPI pay links.',
+    fields: [
+      { key: 'payment_configuration', label: 'Meta Payment Configuration Name', placeholder: 'e.g. my-razorpay-upi (from WhatsApp Manager)' },
+      { key: 'upi_vpa', label: 'Merchant UPI ID / VPA (for instant UPI link)', placeholder: 'yourbusiness@okaxis' },
+      { key: 'merchant_name', label: 'Merchant Display Name', placeholder: 'Your Store Name' }
+    ]
+  },
   razorpay: {
     guide: 'Connect Razorpay to generate instant UPI/Card payment links directly inside WhatsApp chats and E-Commerce Hub.',
     fields: [
@@ -195,6 +203,7 @@ const providerBrandMeta: Record<string, { logo: string; bg: string }> = {
   salesforce: { logo: 'https://api.iconify.design/logos/salesforce.svg', bg: 'bg-white light:bg-slate-50' },
   shopify: { logo: 'https://api.iconify.design/logos/shopify.svg', bg: 'bg-white light:bg-slate-50' },
   woocommerce: { logo: 'https://api.iconify.design/logos/woocommerce-icon.svg', bg: 'bg-white light:bg-slate-50' },
+  whatsapp_pay: { logo: 'https://api.iconify.design/logos/whatsapp-icon.svg', bg: 'bg-white light:bg-slate-50' },
   razorpay: { logo: 'https://api.iconify.design/simple-icons/razorpay.svg?color=%233395FF', bg: 'bg-white light:bg-slate-50' },
   stripe: { logo: 'https://api.iconify.design/logos/stripe.svg', bg: 'bg-white light:bg-slate-50' },
   slack: { logo: 'https://api.iconify.design/logos/slack-icon.svg', bg: 'bg-white light:bg-slate-50' },
@@ -450,6 +459,9 @@ onMounted(async () => {
   }
 })
 onActivated(() => loadAll(true))
+onDeactivated(() => {
+  activeProvider.value = null
+})
 </script>
 
 <template>
@@ -696,6 +708,7 @@ onActivated(() => loadAll(true))
       <div
         v-if="activeProvider"
         class="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-[2px]"
+        @click.self="activeProvider = null"
       >
         <aside class="w-full max-w-lg h-full bg-[#0d121d] light:bg-white border-l border-white/10 light:border-slate-200 shadow-2xl flex flex-col overflow-hidden">
           <!-- Header -->

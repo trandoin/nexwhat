@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onActivated } from 'vue'
+import { ref, computed, onMounted, onActivated, onDeactivated } from 'vue'
 import { useRouter } from 'vue-router'
 import { leadsService, teamsService, type LeadItem } from '@/services/api'
 import { Button } from '@/components/ui/button'
@@ -245,6 +245,7 @@ async function deleteLead(lead: LeadItem) {
 }
 
 function openChat(lead: LeadItem) {
+  closeDrawer()
   router.push(`/chat/${lead.contact_id}`)
 }
 
@@ -300,6 +301,7 @@ onMounted(() => {
   loadTeams()
 })
 onActivated(() => loadLeads(true))
+onDeactivated(() => closeDrawer())
 </script>
 
 <template>
@@ -474,7 +476,7 @@ onActivated(() => loadLeads(true))
                     {{ initials(lead.contact_name, lead.phone_number) }}
                   </div>
                   <div class="min-w-0">
-                    <div class="font-semibold text-white light:text-slate-900 truncate max-w-[170px]">
+                    <div class="font-semibold text-slate-900 dark:text-white truncate max-w-[170px]">
                       {{ lead.contact_name || lead.phone_number }}
                     </div>
                     <div class="text-[11px] text-slate-400 light:text-slate-500 font-mono flex items-center gap-1">
@@ -569,7 +571,7 @@ onActivated(() => loadLeads(true))
                 <select
                   :value="lead.stage || 'new'"
                   @change="updateStage(lead, ($event.target as HTMLSelectElement).value)"
-                  class="h-8 rounded-lg border border-white/10 light:border-slate-200 bg-black/30 light:bg-white px-2.5 text-[11.5px] font-semibold text-white light:text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                  class="h-8 min-w-[110px] rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-slate-900 px-2.5 text-xs font-semibold text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
                 >
                   <option value="new">New</option>
                   <option value="contacted">Contacted</option>

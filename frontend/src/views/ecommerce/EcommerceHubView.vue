@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onActivated } from 'vue'
+import { ref, computed, onMounted, onActivated, onDeactivated } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   ecommerceService,
@@ -109,7 +109,7 @@ async function loadHub(silent = false) {
 }
 
 const hasStoreConnected = computed(() => !!(connectedProviders.value.shopify || connectedProviders.value.woocommerce))
-const hasPaymentConnected = computed(() => !!(connectedProviders.value.razorpay || connectedProviders.value.stripe))
+const hasPaymentConnected = computed(() => !!(connectedProviders.value.whatsapp_pay || connectedProviders.value.razorpay || connectedProviders.value.stripe))
 
 const filteredProducts = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
@@ -280,6 +280,12 @@ async function handleUpdateOrder(order: EcommerceOrderItem, patch: { order_statu
 
 onMounted(() => loadHub(false))
 onActivated(() => loadHub(true))
+onDeactivated(() => {
+  selectedOrder.value = null
+  showProductDrawer.value = false
+  showOrderDrawer.value = false
+  sendProductModal.value = null
+})
 </script>
 
 <template>

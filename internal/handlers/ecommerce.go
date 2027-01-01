@@ -625,7 +625,7 @@ func (a *App) generateAndSendOrderPaymentLink(ctx context.Context, orgID uuid.UU
 	_ = a.DB.Where("organization_id = ? AND category = 'payments' AND is_enabled = true", orgID).Find(&payIntegrations)
 
 	var activePay *models.OrgIntegration
-	for _, p := range []string{"razorpay", "stripe"} {
+	for _, p := range []string{"whatsapp_pay", "razorpay", "stripe"} {
 		for i := range payIntegrations {
 			if payIntegrations[i].Provider == p {
 				activePay = &payIntegrations[i]
@@ -637,7 +637,7 @@ func (a *App) generateAndSendOrderPaymentLink(ctx context.Context, orgID uuid.UU
 		}
 	}
 	if activePay == nil {
-		return fmt.Errorf("connect Razorpay or Stripe in Integrations first to generate payment links")
+		return fmt.Errorf("connect WhatsApp Pay, Razorpay, or Stripe in Integrations first to generate payment links")
 	}
 
 	ctxTimeout, cancel := context.WithTimeout(ctx, 15*time.Second)
@@ -647,6 +647,21 @@ func (a *App) generateAndSendOrderPaymentLink(ctx context.Context, orgID uuid.UU
 	var err error
 
 	switch activePay.Provider {
+	case "whatsapp_pay":
+		vpa := jsonbStr(activePay.Config, "upi_vpa")
+		merchant := fallbackStr(jsonbStr(activePay.Config, "merchant_name"), "NexWhat Store")
+		payCfg := jsonbStr(activePay.Config, "payment_configuration")
+		if vpa != "" {
+			amt := fmt.Sprintf("%.2f", float64(order.Subtotal)/100.0)
+			linkID = "wapay-" + order.OrderNumber
+			linkURL = fmt.Sprintf("upi://pay?pa=%s&pn=%s&am=%s&cu=%s&tn=%s",
+				url.QueryEscape(vpa), url.QueryEscape(merchant), amt, fallbackStr(order.Currency, "INR"), url.QueryEscape("Order "+order.OrderNumber))
+		} else if payCfg != "" {
+			linkID = "meta-cfg-" + payCfg
+			linkURL = "whatsapp://pay/" + url.PathEscape(payCfg)
+		} else {
+			err = fmt.Errorf("WhatsApp Pay requires a Meta Payment Configuration Name or Merchant UPI ID")
+		}
 	case "razorpay":
 		linkID, linkURL, err = createRazorpayPaymentLink(ctxTimeout, activePay.Config, order)
 	case "stripe":

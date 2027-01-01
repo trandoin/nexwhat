@@ -221,8 +221,80 @@ function sanitizeScreensForMeta(screens: any[]): any[] {
       </template>
     </PageHeader>
 
+    <!-- Full-Page Built-In Create / Edit WhatsApp Form Editor (replaces cramped modal) -->
+    <div v-if="showCreateDialog || showEditDialog" class="flex-1 flex flex-col overflow-hidden bg-background">
+      <div class="px-6 py-3 border-b bg-card flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div class="flex items-center gap-3 flex-wrap">
+          <Button
+            variant="outline"
+            size="sm"
+            class="h-9"
+            :disabled="isCreating || isUpdating"
+            @click="showCreateDialog = false; showEditDialog = false"
+          >
+            ← Back to Forms
+          </Button>
+          <div class="h-5 w-px bg-border hidden sm:block" />
+          <template v-if="showCreateDialog">
+            <div class="flex items-center gap-2">
+              <Label class="text-xs whitespace-nowrap">{{ $t('flows.account') }}:</Label>
+              <Select v-model="formData.whatsapp_account" :disabled="isCreating">
+                <SelectTrigger class="w-[170px] h-9 text-xs"><SelectValue :placeholder="$t('flows.selectAccount')" /></SelectTrigger>
+                <SelectContent><SelectItem v-for="account in accounts" :key="account.id" :value="account.name">{{ account.name }}</SelectItem></SelectContent>
+              </Select>
+            </div>
+            <Input v-model="formData.name" :placeholder="$t('flows.flowName')" class="w-48 h-9 text-xs" :disabled="isCreating" />
+            <Select v-model="formData.category" :disabled="isCreating">
+              <SelectTrigger class="w-[160px] h-9 text-xs"><SelectValue :placeholder="$t('flows.selectCategory')" /></SelectTrigger>
+              <SelectContent><SelectItem v-for="cat in flowCategories" :key="cat.value" :value="cat.value">{{ cat.label }}</SelectItem></SelectContent>
+            </Select>
+          </template>
+          <template v-else>
+            <span class="text-xs font-medium text-muted-foreground">{{ flowToEdit?.whatsapp_account }}</span>
+            <Input v-model="editFormData.name" :placeholder="$t('flows.flowName')" class="w-48 h-9 text-xs" :disabled="isUpdating" />
+            <Select v-model="editFormData.category" :disabled="isUpdating">
+              <SelectTrigger class="w-[160px] h-9 text-xs"><SelectValue :placeholder="$t('flows.selectCategory')" /></SelectTrigger>
+              <SelectContent><SelectItem v-for="cat in flowCategories" :key="cat.value" :value="cat.value">{{ cat.label }}</SelectItem></SelectContent>
+            </Select>
+            <Badge v-if="flowToEdit?.meta_flow_id" variant="outline" class="text-[11px] font-mono">Meta ID: {{ flowToEdit.meta_flow_id }}</Badge>
+          </template>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <Button variant="outline" size="sm" class="h-9" :disabled="isCreating || isUpdating" @click="showCreateDialog = false; showEditDialog = false">
+            {{ $t('common.cancel') }}
+          </Button>
+          <Button
+            v-if="showCreateDialog"
+            size="sm"
+            class="h-9 bg-[#0A4740] hover:bg-[#083832] text-white"
+            :disabled="isCreating"
+            @click="createFlow"
+          >
+            <Loader2 v-if="isCreating" class="h-4 w-4 mr-2 animate-spin" />
+            {{ $t('flows.createFlow') }}
+          </Button>
+          <Button
+            v-else
+            size="sm"
+            class="h-9 bg-[#0A4740] hover:bg-[#083832] text-white"
+            :disabled="isUpdating"
+            @click="updateFlow"
+          >
+            <Loader2 v-if="isUpdating" class="h-4 w-4 mr-2 animate-spin" />
+            {{ $t('flows.saveChanges') }}
+          </Button>
+        </div>
+      </div>
+
+      <div class="flex-1 overflow-hidden p-4">
+        <FlowBuilder v-if="showCreateDialog" v-model="flowBuilderData" />
+        <FlowBuilder v-else v-model="editFlowBuilderData" />
+      </div>
+    </div>
+
     <ErrorState
-      v-if="fetchError && !isLoading"
+      v-else-if="fetchError && !isLoading"
       :title="$t('flows.fetchErrorTitle')"
       :description="$t('flows.fetchErrorDescription')"
       :retry-label="$t('common.retry')"
@@ -327,44 +399,6 @@ function sanitizeScreensForMeta(screens: any[]): any[] {
         </div>
       </div>
     </ScrollArea>
-
-    <!-- Create Flow Dialog -->
-    <Dialog v-model:open="showCreateDialog">
-      <DialogContent class="max-w-6xl h-[85vh] flex flex-col">
-        <DialogHeader><DialogTitle>{{ $t('flows.createWhatsAppFlow') }}</DialogTitle><DialogDescription>{{ $t('flows.createFlowDesc') }}</DialogDescription></DialogHeader>
-        <div class="flex gap-4 py-2 border-b">
-          <div class="flex items-center gap-2">
-            <Label class="text-sm whitespace-nowrap">{{ $t('flows.account') }}:</Label>
-            <Select v-model="formData.whatsapp_account" :disabled="isCreating"><SelectTrigger class="w-[180px]"><SelectValue :placeholder="$t('flows.selectAccount')" /></SelectTrigger><SelectContent><SelectItem v-for="account in accounts" :key="account.id" :value="account.name">{{ account.name }}</SelectItem></SelectContent></Select>
-          </div>
-          <div class="flex items-center gap-2"><Label class="text-sm whitespace-nowrap">{{ $t('flows.name') }}:</Label><Input v-model="formData.name" :placeholder="$t('flows.flowName')" class="w-48" :disabled="isCreating" /></div>
-          <div class="flex items-center gap-2">
-            <Label class="text-sm whitespace-nowrap">{{ $t('flows.category') }}:</Label>
-            <Select v-model="formData.category" :disabled="isCreating"><SelectTrigger class="w-[180px]"><SelectValue :placeholder="$t('flows.selectCategory')" /></SelectTrigger><SelectContent><SelectItem v-for="cat in flowCategories" :key="cat.value" :value="cat.value">{{ cat.label }}</SelectItem></SelectContent></Select>
-          </div>
-        </div>
-        <div class="flex-1 overflow-hidden py-4"><FlowBuilder v-model="flowBuilderData" /></div>
-        <DialogFooter><Button variant="outline" size="sm" @click="showCreateDialog = false" :disabled="isCreating">{{ $t('common.cancel') }}</Button><Button size="sm" @click="createFlow" :disabled="isCreating"><Loader2 v-if="isCreating" class="h-4 w-4 mr-2 animate-spin" />{{ $t('flows.createFlow') }}</Button></DialogFooter>
-      </DialogContent>
-    </Dialog>
-
-    <!-- Edit Flow Dialog -->
-    <Dialog v-model:open="showEditDialog">
-      <DialogContent class="max-w-6xl h-[85vh] flex flex-col">
-        <DialogHeader><DialogTitle>{{ $t('flows.editWhatsAppFlow') }}</DialogTitle><DialogDescription>{{ $t('flows.editFlowDesc') }}</DialogDescription></DialogHeader>
-        <div class="flex gap-4 py-2 border-b">
-          <div class="flex items-center gap-2"><Label class="text-sm whitespace-nowrap">{{ $t('flows.account') }}:</Label><span class="text-sm text-muted-foreground">{{ flowToEdit?.whatsapp_account }}</span></div>
-          <div class="flex items-center gap-2"><Label class="text-sm whitespace-nowrap">{{ $t('flows.name') }}:</Label><Input v-model="editFormData.name" :placeholder="$t('flows.flowName')" class="w-48" :disabled="isUpdating" /></div>
-          <div class="flex items-center gap-2">
-            <Label class="text-sm whitespace-nowrap">{{ $t('flows.category') }}:</Label>
-            <Select v-model="editFormData.category" :disabled="isUpdating"><SelectTrigger class="w-[180px]"><SelectValue :placeholder="$t('flows.selectCategory')" /></SelectTrigger><SelectContent><SelectItem v-for="cat in flowCategories" :key="cat.value" :value="cat.value">{{ cat.label }}</SelectItem></SelectContent></Select>
-          </div>
-          <div v-if="flowToEdit?.meta_flow_id" class="flex items-center gap-2 ml-auto"><Badge variant="outline">Meta ID: {{ flowToEdit.meta_flow_id }}</Badge></div>
-        </div>
-        <div class="flex-1 overflow-hidden py-4"><FlowBuilder v-model="editFlowBuilderData" /></div>
-        <DialogFooter><Button variant="outline" size="sm" @click="showEditDialog = false" :disabled="isUpdating">{{ $t('common.cancel') }}</Button><Button size="sm" @click="updateFlow" :disabled="isUpdating"><Loader2 v-if="isUpdating" class="h-4 w-4 mr-2 animate-spin" />{{ $t('flows.saveChanges') }}</Button></DialogFooter>
-      </DialogContent>
-    </Dialog>
 
     <DeleteConfirmDialog v-model:open="deleteDialogOpen" :title="$t('flows.deleteFlow')" :item-name="flowToDelete?.name" @confirm="confirmDeleteFlow" />
 

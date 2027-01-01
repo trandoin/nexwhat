@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, onMounted } from 'vue'
-import { agentsService, type ChatNode } from '@/services/api'
+import { agentsService, flowsService, type ChatNode } from '@/services/api'
 import { useTeamsStore } from '@/stores/teams'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -25,6 +25,7 @@ const teamsStore = useTeamsStore()
 if (teamsStore.teams.length === 0) teamsStore.fetchTeams()
 
 const aiAgents = ref<Array<{ id: string; name: string; status: string }>>([])
+const whatsappForms = ref<Array<{ id: string; name: string; meta_flow_id?: string; status?: string }>>([])
 onMounted(async () => {
   try {
     const res = await agentsService.list()
@@ -33,6 +34,13 @@ onMounted(async () => {
     aiAgents.value = list
   } catch {
     // ignore if agents unavailable
+  }
+  try {
+    const fRes = await flowsService.list({ limit: 100 })
+    const fPayload = (fRes.data as any)?.data || fRes.data
+    whatsappForms.value = Array.isArray(fPayload) ? fPayload : fPayload?.flows || []
+  } catch {
+    // ignore if WhatsApp forms unavailable
   }
 })
 
@@ -633,13 +641,34 @@ const typeLabel: Record<string, string> = {
     <!-- whatsapp_flow -->
     <template v-if="node.type === 'whatsapp_flow'">
       <div class="space-y-1.5">
-        <Label class="text-xs">WhatsApp Flow ID</Label>
+        <Label class="text-xs">Select WhatsApp Form</Label>
+        <Select
+          :model-value="config.flow_id || '__none__'"
+          @update:model-value="(v: any) => updateConfig('flow_id', v === '__none__' ? '' : v)"
+        >
+          <SelectTrigger class="h-9 text-xs">
+            <SelectValue placeholder="Choose a created WhatsApp Form..." />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__none__">— Select a WhatsApp Form —</SelectItem>
+            <SelectItem
+              v-for="wf in whatsappForms"
+              :key="wf.id"
+              :value="wf.meta_flow_id || wf.id"
+            >
+              {{ wf.name }} {{ wf.status ? `(${wf.status})` : '' }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
         <Input
           :model-value="config.flow_id || ''"
           @update:model-value="(v: string) => updateConfig('flow_id', v)"
-          placeholder="Meta flow id"
-          class="h-8 text-xs font-mono"
+          placeholder="Or enter Meta Flow ID manually"
+          class="h-8 text-[11px] font-mono"
         />
+        <p class="text-[10px] text-muted-foreground">
+          Pick any form created in <strong>WhatsApp Forms</strong> (automatically uses its Meta Flow ID).
+        </p>
       </div>
       <div class="space-y-1.5">
         <Label class="text-xs">Header</Label>

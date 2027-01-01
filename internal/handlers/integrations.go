@@ -46,6 +46,7 @@ var supportedIntegrations = []IntegrationProviderMeta{
 	// E-Commerce & Payments
 	{Provider: "shopify", Category: "ecommerce", DisplayName: "Shopify", Description: "Connect your Shopify store for WhatsApp order updates, cart recovery, and product lookups."},
 	{Provider: "woocommerce", Category: "ecommerce", DisplayName: "WooCommerce", Description: "Sync WooCommerce store orders and send automated WhatsApp order notifications."},
+	{Provider: "whatsapp_pay", Category: "payments", DisplayName: "WhatsApp Pay (Native UPI)", Description: "Collect in-chat UPI, Card & NetBanking payments directly inside WhatsApp without leaving the chat."},
 	{Provider: "razorpay", Category: "payments", DisplayName: "Razorpay", Description: "Generate and share Razorpay payment links directly inside WhatsApp conversations."},
 	{Provider: "stripe", Category: "payments", DisplayName: "Stripe", Description: "Accept global payments and send Stripe checkout links over WhatsApp."},
 	// Team Alerts & Automation
@@ -457,6 +458,10 @@ func (a *App) TestIntegration(r *fastglue.Request) error {
 					testErr = fmt.Errorf("WooCommerce returned HTTP %d", resp.StatusCode)
 				}
 			}
+		}
+	case "whatsapp_pay":
+		if jsonbStr(rec.Config, "payment_configuration") == "" && jsonbStr(rec.Config, "upi_vpa") == "" {
+			testErr = fmt.Errorf("enter your Meta Payment Configuration Name or Merchant UPI ID")
 		}
 	case "razorpay":
 		keyID := jsonbStr(rec.Config, "key_id")

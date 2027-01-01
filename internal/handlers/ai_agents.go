@@ -1266,6 +1266,18 @@ func (a *App) GenerateChatbotFlowFromPrompt(r *fastglue.Request) error {
 		}
 		businessContextParts = append(businessContextParts, "Available AI Agents:\n"+strings.Join(agLines, "\n"))
 	}
+	var orgForms []models.WhatsAppFlow
+	if err := a.DB.Where("organization_id = ?", orgID).Order("updated_at desc").Limit(15).Find(&orgForms).Error; err == nil && len(orgForms) > 0 {
+		var formLines []string
+		for _, f := range orgForms {
+			fid := f.MetaFlowID
+			if fid == "" {
+				fid = f.ID.String()
+			}
+			formLines = append(formLines, fmt.Sprintf("- WhatsApp Form \"%s\" (flow_id: %s, status: %s)", f.Name, fid, f.Status))
+		}
+		businessContextParts = append(businessContextParts, "Available WhatsApp Forms (ALWAYS use one of these real flow_id values inside whatsapp_flow nodes):\n"+strings.Join(formLines, "\n"))
+	}
 	businessContext := strings.Join(businessContextParts, "\n\n")
 	if businessContext == "" {
 		businessContext = "No business knowledge base uploaded yet."
