@@ -28,7 +28,7 @@ type Lead struct {
 	MeetingLink      string     `gorm:"size:500" json:"meeting_link,omitempty"`
 	MeetingTime      *time.Time `json:"meeting_time,omitempty"`
 	MeetingStatus    string     `gorm:"size:30" json:"meeting_status,omitempty"` // scheduled, pending, failed
-	MeetingAttendees JSONB      `gorm:"type:jsonb;default:'[]'" json:"meeting_attendees,omitempty"`
+	MeetingAttendees JSONB      `gorm:"type:jsonb;default:'{}'" json:"meeting_attendees,omitempty"`
 	LastActivityAt   time.Time  `gorm:"index" json:"last_activity_at"`
 }
 

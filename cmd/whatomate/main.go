@@ -167,6 +167,13 @@ func runServer(args []string) {
 	); err != nil {
 		lo.Warn("Incremental schema sync warning", "error", err)
 	}
+	// Repair any legacy jsonb array defaults ('[]') on object-typed JSONB columns so GORM Scan never fails
+	_ = db.Exec("ALTER TABLE leads ALTER COLUMN meeting_attendees SET DEFAULT '{}'::jsonb").Error
+	_ = db.Exec("UPDATE leads SET meeting_attendees = '{}'::jsonb WHERE meeting_attendees IS NULL OR jsonb_typeof(meeting_attendees) <> 'object'").Error
+	_ = db.Exec("ALTER TABLE scheduled_meetings ALTER COLUMN cc_emails SET DEFAULT '{}'::jsonb").Error
+	_ = db.Exec("ALTER TABLE scheduled_meetings ALTER COLUMN cc_team_names SET DEFAULT '{}'::jsonb").Error
+	_ = db.Exec("UPDATE scheduled_meetings SET cc_emails = '{}'::jsonb WHERE cc_emails IS NULL OR jsonb_typeof(cc_emails) <> 'object'").Error
+	_ = db.Exec("UPDATE scheduled_meetings SET cc_team_names = '{}'::jsonb WHERE cc_team_names IS NULL OR jsonb_typeof(cc_team_names) <> 'object'").Error
 
 	// Run migrations if requested
 	if *migrate {

@@ -41,8 +41,8 @@ type ScheduledMeeting struct {
 	Timezone        string     `gorm:"size:64;default:'Asia/Kolkata'" json:"timezone"`
 	MeetingLink     string     `gorm:"size:500" json:"meeting_link"`
 	ClientEmail     string     `gorm:"size:255" json:"client_email"`
-	CCEmails        JSONB      `gorm:"type:jsonb;default:'[]'" json:"cc_emails"`
-	CCTeamNames     JSONB      `gorm:"type:jsonb;default:'[]'" json:"cc_team_names"`
+	CCEmails        JSONB      `gorm:"type:jsonb;default:'{}'" json:"cc_emails"`
+	CCTeamNames     JSONB      `gorm:"type:jsonb;default:'{}'" json:"cc_team_names"`
 	Status          string     `gorm:"size:30;default:'scheduled'" json:"status"` // scheduled, cancelled, failed
 	WhatsAppSent    bool       `gorm:"default:false" json:"whatsapp_sent"`
 	EmailInviteSent bool       `gorm:"default:false" json:"email_invite_sent"`
