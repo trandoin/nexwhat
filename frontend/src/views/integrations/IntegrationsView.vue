@@ -346,6 +346,25 @@ function categoryIcon(cat: string) {
   }
 }
 
+const providerBrandMeta: Record<string, { logo: string; bg: string }> = {
+  google_calendar: { logo: 'https://cdn.simpleicons.org/googlecalendar/4285F4', bg: 'bg-blue-500/10' },
+  outlook_calendar: { logo: 'https://cdn.simpleicons.org/microsoftoutlook/0078D4', bg: 'bg-sky-500/10' },
+  calcom: { logo: 'https://cdn.simpleicons.org/caldotcom/111827', bg: 'bg-slate-500/10' },
+  zoom: { logo: 'https://cdn.simpleicons.org/zoom/0B5CFF', bg: 'bg-blue-600/10' },
+  google_sheets: { logo: 'https://cdn.simpleicons.org/googlesheets/34A853', bg: 'bg-emerald-500/10' },
+  hubspot: { logo: 'https://cdn.simpleicons.org/hubspot/FF7A59', bg: 'bg-orange-500/10' },
+  zoho_crm: { logo: 'https://cdn.simpleicons.org/zoho/C8202B', bg: 'bg-red-500/10' },
+  salesforce: { logo: 'https://cdn.simpleicons.org/salesforce/00A1E0', bg: 'bg-cyan-500/10' },
+  shopify: { logo: 'https://cdn.simpleicons.org/shopify/7AB55C', bg: 'bg-lime-500/10' },
+  woocommerce: { logo: 'https://cdn.simpleicons.org/woocommerce/96588A', bg: 'bg-purple-500/10' },
+  razorpay: { logo: 'https://cdn.simpleicons.org/razorpay/0C2451', bg: 'bg-indigo-500/10' },
+  stripe: { logo: 'https://cdn.simpleicons.org/stripe/635BFF', bg: 'bg-violet-500/10' },
+  slack: { logo: 'https://cdn.simpleicons.org/slack/4A154B', bg: 'bg-fuchsia-500/10' },
+  zapier_webhook: { logo: 'https://cdn.simpleicons.org/zapier/FF4F00', bg: 'bg-orange-500/10' }
+}
+
+const brokenLogos = ref<Record<string, boolean>>({})
+
 function formatTime(ts?: string) {
   if (!ts) return '—'
   const d = new Date(ts)
@@ -464,65 +483,65 @@ onActivated(() => loadAll(true))
 
       <div v-if="loading" class="py-16 text-center text-sm text-slate-400">Loading integrations...</div>
 
-      <div v-else class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+      <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
         <div
           v-for="item in filteredIntegrations"
           :key="item.provider"
-          class="rounded-2xl border border-white/[0.08] light:border-slate-200 bg-[#0d121d] light:bg-white p-5 flex flex-col justify-between gap-4 hover:border-emerald-400/60 transition shadow-xs"
+          @click="openConfigDrawer(item)"
+          class="cursor-pointer rounded-2xl border border-white/[0.08] light:border-slate-200 bg-[#0d121d] light:bg-white p-4 flex flex-col justify-between gap-3.5 hover:border-emerald-500/60 hover:shadow-sm transition"
         >
-          <div class="space-y-3">
-            <div class="flex items-start justify-between gap-3">
-              <div class="flex items-center gap-3">
-                <div class="h-10 w-10 rounded-xl bg-emerald-500/10 light:bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                  <component :is="categoryIcon(item.category)" class="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 class="text-sm font-bold text-white light:text-slate-900">{{ item.display_name }}</h3>
-                  <span class="text-[10.5px] uppercase tracking-wider font-semibold text-slate-400 light:text-slate-500">
-                    {{ item.category }}
-                  </span>
-                </div>
-              </div>
+          <div class="flex items-center gap-3 min-w-0">
+            <div
+              :class="[
+                'h-10 w-10 rounded-xl flex items-center justify-center shrink-0 border border-black/[0.04]',
+                providerBrandMeta[item.provider]?.bg || 'bg-emerald-500/10'
+              ]"
+            >
+              <img
+                v-if="providerBrandMeta[item.provider]?.logo && !brokenLogos[item.provider]"
+                :src="providerBrandMeta[item.provider].logo"
+                :alt="item.display_name"
+                class="h-5 w-5 object-contain"
+                loading="lazy"
+                @error="brokenLogos[item.provider] = true"
+              />
+              <component v-else :is="categoryIcon(item.category)" class="h-5 w-5 text-emerald-600" />
+            </div>
 
-              <span
-                :class="[
-                  'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0',
-                  item.is_enabled && item.status === 'connected'
-                    ? 'bg-emerald-500/15 text-emerald-600 light:bg-emerald-50 light:text-emerald-700'
-                    : item.status === 'error'
-                      ? 'bg-rose-500/15 text-rose-600 light:bg-rose-50 light:text-rose-700'
-                      : 'bg-slate-500/10 text-slate-400 light:bg-slate-100 light:text-slate-600'
-                ]"
-              >
-                <CheckCircle2 v-if="item.is_enabled && item.status === 'connected'" class="h-3 w-3" />
-                <XCircle v-else class="h-3 w-3" />
-                {{ item.is_enabled && item.status === 'connected' ? 'Connected' : item.status === 'error' ? 'Error' : 'Not Connected' }}
+            <div class="min-w-0 flex-1">
+              <h3 class="text-[13.5px] font-bold text-white light:text-slate-900 truncate leading-snug">
+                {{ item.display_name }}
+              </h3>
+              <span class="text-[10px] uppercase tracking-wider font-semibold text-slate-400 light:text-slate-500">
+                {{ item.category }}
               </span>
-            </div>
-
-            <p class="text-xs text-slate-400 light:text-slate-600 leading-relaxed">
-              {{ item.description }}
-            </p>
-            <div v-if="item.account_email" class="text-[11px] text-emerald-600 font-medium truncate">
-              Account: {{ item.account_email }}
-            </div>
-            <div v-if="item.last_error" class="text-[11px] text-rose-500 line-clamp-2">
-              {{ item.last_error }}
             </div>
           </div>
 
-          <div class="pt-2 border-t border-white/[0.06] light:border-slate-100 flex items-center justify-between gap-2">
-            <span class="text-[11px] text-slate-400">
-              {{ item.last_synced_at ? 'Updated ' + formatTime(item.last_synced_at) : 'Org-specific' }}
+          <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-white/[0.06] light:border-slate-100">
+            <span
+              :class="[
+                'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold',
+                item.is_enabled && item.status === 'connected'
+                  ? 'bg-emerald-500/15 text-emerald-600 light:bg-emerald-50 light:text-emerald-700'
+                  : item.status === 'error'
+                    ? 'bg-rose-500/15 text-rose-600 light:bg-rose-50 light:text-rose-700'
+                    : 'bg-slate-500/10 text-slate-400 light:bg-slate-100 light:text-slate-500'
+              ]"
+            >
+              <CheckCircle2 v-if="item.is_enabled && item.status === 'connected'" class="h-3 w-3" />
+              <XCircle v-else class="h-3 w-3" />
+              {{ item.is_enabled && item.status === 'connected' ? 'Connected' : item.status === 'error' ? 'Error' : 'Off' }}
             </span>
+
             <Button
               size="sm"
               :variant="item.is_enabled ? 'outline' : 'default'"
               :class="[
-                'h-9 px-3.5 text-xs font-semibold',
+                'h-8 px-3 text-xs font-semibold',
                 !item.is_enabled ? 'bg-[#0A4740] hover:bg-[#083832] text-white' : ''
               ]"
-              @click="openConfigDrawer(item)"
+              @click.stop="openConfigDrawer(item)"
             >
               {{ item.is_enabled ? 'Configure' : 'Connect' }}
             </Button>
