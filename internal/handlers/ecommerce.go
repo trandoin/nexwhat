@@ -248,7 +248,7 @@ func (a *App) syncShopifyStoreProducts(ctx context.Context, orgID, catalogID uui
 				sku = strings.TrimSpace(p.Variants[0].SKU)
 			}
 		}
-		metaID := fmt.Sprintf("shopify-%d", p.ID)
+		metaID := fmt.Sprintf("shopify-%s-%d", orgID.String()[:8], p.ID)
 		var existing models.CatalogProduct
 		err := a.DB.Where("organization_id = ? AND meta_product_id = ?", orgID, metaID).First(&existing).Error
 		if err != nil {
@@ -328,7 +328,7 @@ func (a *App) syncWooCommerceStoreProducts(ctx context.Context, orgID, catalogID
 		if sku == "" {
 			sku = fmt.Sprintf("WOO-%d", p.ID)
 		}
-		metaID := fmt.Sprintf("woo-%d", p.ID)
+		metaID := fmt.Sprintf("woo-%s-%d", orgID.String()[:8], p.ID)
 		var existing models.CatalogProduct
 		err := a.DB.Where("organization_id = ? AND meta_product_id = ?", orgID, metaID).First(&existing).Error
 		if err != nil {
@@ -467,11 +467,17 @@ func (a *App) CreateEcommerceOrder(r *fastglue.Request) error {
 		return r.SendErrorEnvelope(fasthttp.StatusInternalServerError, "Failed to create order", nil, "")
 	}
 
+	paymentLinkErr := ""
 	if req.SendPaymentLink {
-		_ = a.generateAndSendOrderPaymentLink(context.Background(), orgID, &order)
+		if err := a.generateAndSendOrderPaymentLink(context.Background(), orgID, &order); err != nil {
+			paymentLinkErr = err.Error()
+		}
 	}
 
-	return r.SendEnvelope(map[string]any{"order": order})
+	return r.SendEnvelope(map[string]any{
+		"order":              order,
+		"payment_link_error": paymentLinkErr,
+	})
 }
 
 // SendOrderPaymentLink generates a live Razorpay or Stripe payment link for an order and sends it on WhatsApp immediately.

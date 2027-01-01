@@ -74,6 +74,11 @@ const orderForm = ref({
   send_payment_link: true
 })
 
+// Send Product on WhatsApp Modal
+const sendProductModal = ref<EcommerceProductItem | null>(null)
+const sendProductPhone = ref('')
+const sendingProduct = ref(false)
+
 // Order Detail Right-Side Drawer
 const selectedOrder = ref<EcommerceOrderItem | null>(null)
 const sendingPaymentLink = ref(false)
@@ -174,14 +179,25 @@ async function handleDeleteProduct(p: EcommerceProductItem) {
   }
 }
 
-async function handleSendProductWA(p: EcommerceProductItem) {
-  const phone = prompt(`Enter customer WhatsApp number (with country code, e.g. 919876543210) to send "${p.name}":`)
-  if (!phone || !phone.trim()) return
+function openSendProductModal(p: EcommerceProductItem) {
+  sendProductModal.value = p
+  sendProductPhone.value = ''
+}
+
+async function submitSendProductWA() {
+  if (!sendProductModal.value || !sendProductPhone.value.trim()) {
+    toast.error('Enter a WhatsApp phone number with country code')
+    return
+  }
+  sendingProduct.value = true
   try {
-    await ecommerceService.sendProductToWhatsApp(p.id, phone.trim())
-    toast.success(`Sent "${p.name}" to ${phone.trim()} on WhatsApp!`)
+    await ecommerceService.sendProductToWhatsApp(sendProductModal.value.id, sendProductPhone.value.trim())
+    toast.success(`Sent "${sendProductModal.value.name}" to ${sendProductPhone.value.trim()} on WhatsApp!`)
+    sendProductModal.value = null
   } catch (err: any) {
     toast.error(err?.response?.data?.message || 'Failed to send product')
+  } finally {
+    sendingProduct.value = false
   }
 }
 
@@ -202,7 +218,7 @@ async function handleCreateOrder() {
 
   savingOrder.value = true
   try {
-    await ecommerceService.createOrder({
+    const res = await ecommerceService.createOrder({
       customer_name: orderForm.value.customer_name,
       phone_number: orderForm.value.phone_number,
       customer_email: orderForm.value.customer_email,
@@ -211,7 +227,12 @@ async function handleCreateOrder() {
       send_payment_link: orderForm.value.send_payment_link && hasPaymentConnected.value,
       items: [{ product_id: orderForm.value.product_id, name: itemName, sku, qty: Number(orderForm.value.qty) || 1, unit_price: unitPrice }]
     })
-    toast.success('Order created!')
+    const payload = (res.data as any)?.data || res.data
+    if (payload?.payment_link_error) {
+      toast.warning(`Order created, but payment link failed: ${payload.payment_link_error}`)
+    } else {
+      toast.success(orderForm.value.send_payment_link && hasPaymentConnected.value ? 'Order created & payment link sent on WhatsApp!' : 'Order created!')
+    }
     showOrderDrawer.value = false
     activeTab.value = 'orders'
     await loadHub(true)
@@ -409,7 +430,7 @@ onActivated(() => loadHub(true))
               <td class="py-3.5 px-3 font-bold text-emerald-600">{{ formatMoney(p.price, p.currency) }}</td>
               <td class="py-3.5 px-4 text-right whitespace-nowrap">
                 <div class="inline-flex items-center gap-1.5">
-                  <Button size="sm" variant="outline" class="h-8 px-2.5 text-xs gap-1" @click="handleSendProductWA(p)">
+                  <Button size="sm" variant="outline" class="h-8 px-2.5 text-xs gap-1" @click="openSendProductModal(p)">
                     <Send class="h-3 w-3 text-emerald-600" /> Send on WA
                   </Button>
                   <Button size="sm" variant="ghost" class="h-8 w-8 p-0 text-rose-500 hover:bg-rose-500/10" @click="handleDeleteProduct(p)">
@@ -496,7 +517,7 @@ onActivated(() => loadHub(true))
             <div class="grid grid-cols-2 gap-3">
               <div class="space-y-1"><label class="text-[11px] font-semibold text-slate-400 light:text-slate-600">Price *</label><Input v-model.number="productForm.price" type="number" class="h-10 text-xs" /></div>
               <div class="space-y-1"><label class="text-[11px] font-semibold text-slate-400 light:text-slate-600">Currency</label>
-                <select v-model="productForm.currency" class="w-full h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-800">
+                <select v-model="productForm.currency" class="w-full h-10 rounded-xl border border-white/10 light:border-slate-200 bg-black/30 light:bg-white px-3 text-xs text-white light:text-slate-800">
                   <option value="INR">INR (₹)</option><option value="USD">USD ($)</option><option value="AED">AED</option>
                 </select>
               </div>
@@ -504,9 +525,9 @@ onActivated(() => loadHub(true))
             <div class="space-y-1"><label class="text-[11px] font-semibold text-slate-400 light:text-slate-600">SKU (optional)</label><Input v-model="productForm.sku" placeholder="SKU-101" class="h-10 text-xs" /></div>
             <div class="space-y-1"><label class="text-[11px] font-semibold text-slate-400 light:text-slate-600">Image URL (optional)</label><Input v-model="productForm.image_url" placeholder="https://..." class="h-10 text-xs" /></div>
             <div class="space-y-1"><label class="text-[11px] font-semibold text-slate-400 light:text-slate-600">Product Page URL (optional)</label><Input v-model="productForm.url" placeholder="https://..." class="h-10 text-xs" /></div>
-            <div class="space-y-1"><label class="text-[11px] font-semibold text-slate-400 light:text-slate-600">Description</label><textarea v-model="productForm.description" rows="3" class="w-full rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-800" /></div>
+            <div class="space-y-1"><label class="text-[11px] font-semibold text-slate-400 light:text-slate-600">Description</label><textarea v-model="productForm.description" rows="3" class="w-full rounded-xl border border-white/10 light:border-slate-200 bg-black/30 light:bg-white p-3 text-xs text-white light:text-slate-800" /></div>
           </div>
-          <div class="px-6 py-4 border-t border-slate-200 flex justify-end gap-2">
+          <div class="px-6 py-4 border-t border-white/10 light:border-slate-200 flex justify-end gap-2">
             <Button variant="outline" class="h-10 text-xs" @click="showProductDrawer = false">Cancel</Button>
             <Button class="h-10 px-5 bg-[#0A4740] hover:bg-[#083832] text-white text-xs font-semibold" :disabled="savingProduct" @click="handleCreateProduct">{{ savingProduct ? 'Saving...' : 'Save Product' }}</Button>
           </div>
@@ -618,6 +639,33 @@ onActivated(() => loadHub(true))
             </div>
           </div>
         </aside>
+      </div>
+    </Teleport>
+    <!-- SEND PRODUCT ON WHATSAPP MODAL -->
+    <Teleport to="body">
+      <div v-if="sendProductModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-[2px] p-4" @click.self="sendProductModal = null">
+        <div class="w-full max-w-md rounded-2xl bg-[#0d121d] light:bg-white border border-white/10 light:border-slate-200 shadow-2xl overflow-hidden">
+          <div class="px-5 py-4 bg-[#0A4740] text-white flex items-center justify-between">
+            <h3 class="text-sm font-bold text-white">Send Product on WhatsApp</h3>
+            <button type="button" @click="sendProductModal = null" class="h-7 w-7 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center"><X class="h-4 w-4" /></button>
+          </div>
+          <div class="p-5 space-y-4">
+            <div class="p-3 rounded-xl bg-white/[0.03] light:bg-slate-50 border border-white/10 light:border-slate-200 text-xs">
+              <div class="font-bold text-white light:text-slate-900">{{ sendProductModal.name }}</div>
+              <div class="text-emerald-600 font-semibold mt-0.5">{{ formatMoney(sendProductModal.price, sendProductModal.currency) }}</div>
+            </div>
+            <div class="space-y-1">
+              <label class="text-[11px] font-semibold text-slate-400 light:text-slate-600">Customer WhatsApp Number (with country code)</label>
+              <Input v-model="sendProductPhone" autocomplete="off" placeholder="919876543210" class="h-10 text-xs" @keyup.enter="submitSendProductWA" />
+            </div>
+            <div class="flex justify-end gap-2">
+              <Button variant="outline" size="sm" class="h-9 text-xs" @click="sendProductModal = null">Cancel</Button>
+              <Button size="sm" class="h-9 px-4 bg-[#0A4740] hover:bg-[#083832] text-white text-xs font-semibold gap-1.5" :disabled="sendingProduct" @click="submitSendProductWA">
+                <Send class="h-3.5 w-3.5" /> {{ sendingProduct ? 'Sending...' : 'Send Product' }}
+              </Button>
+            </div>
+          </div>
+        </div>
       </div>
     </Teleport>
   </div>

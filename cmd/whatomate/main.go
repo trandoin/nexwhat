@@ -537,9 +537,12 @@ func setupRoutes(g *fastglue.Fastglue, app *handlers.App, lo logf.Logger, basePa
 		g.GET("/api/auth/sso/{provider}/callback", app.CallbackSSO)
 	}
 
-	// Webhook routes (public - for Meta)
+	// Webhook routes (public - for Meta, Payments & OAuth Callbacks)
 	g.GET("/api/webhook", app.WebhookVerify)
 	g.POST("/api/webhook", app.WebhookHandler)
+	g.GET("/api/integrations/oauth/{provider}/callback", app.HandleIntegrationOAuthCallback)
+	g.POST("/api/integrations/oauth/{provider}/callback", app.HandleIntegrationOAuthCallback)
+	g.POST("/api/webhooks/payments/{provider}", app.HandlePaymentWebhook)
 
 	// WebSocket route (auth via message-based flow after upgrade)
 	g.GET("/ws", app.WebSocketHandler)
@@ -556,6 +559,8 @@ func setupRoutes(g *fastglue.Fastglue, app *handlers.App, lo logf.Logger, basePa
 		if path == "/health" || path == "/ready" ||
 			path == "/api/auth/login" || path == "/api/auth/register" || path == "/api/auth/refresh" ||
 			path == "/api/auth/logout" || path == "/api/webhook" || path == "/ws" ||
+			strings.HasPrefix(path, "/api/integrations/oauth/") ||
+			strings.HasPrefix(path, "/api/webhooks/payments/") ||
 			path == "/api/admin/auth/request-otp" || path == "/api/admin/auth/verify-otp" || path == "/api/admin/auth/verify-passcode" {
 			return r
 		}
@@ -955,6 +960,7 @@ func setupRoutes(g *fastglue.Fastglue, app *handlers.App, lo logf.Logger, basePa
 	// Organization-Specific Integrations Hub & Auto-Meeting Scheduler
 	g.GET("/api/integrations", app.ListIntegrations)
 	g.GET("/api/integrations/meetings", app.ListScheduledMeetings)
+	g.POST("/api/integrations/{provider}/oauth/start", app.StartIntegrationOAuth)
 	g.PUT("/api/integrations/{provider}", app.UpsertIntegration)
 	g.POST("/api/integrations/{provider}/test", app.TestIntegration)
 	g.DELETE("/api/integrations/{provider}", app.DeleteIntegration)

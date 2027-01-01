@@ -564,6 +564,8 @@ export interface ScheduledMeetingItem {
 export const integrationsService = {
   list: () => api.get('/integrations'),
   listMeetings: () => api.get('/integrations/meetings'),
+  startOAuth: (provider: string, store_url?: string) =>
+    api.post(`/integrations/${provider}/oauth/start`, { store_url }),
   upsert: (provider: string, data: { is_enabled?: boolean; account_email?: string; config: Record<string, any> }) =>
     api.put(`/integrations/${provider}`, data),
   test: (provider: string) => api.post(`/integrations/${provider}/test`),

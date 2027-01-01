@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onActivated } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import {
   integrationsService,
   teamsService,
@@ -33,10 +33,25 @@ import {
 } from 'lucide-vue-next'
 
 const router = useRouter()
+const route = useRoute()
 
 const loading = ref(true)
 const saving = ref(false)
 const testing = ref(false)
+const connectingOAuth = ref(false)
+const showManualCreds = ref(false)
+const oauthStoreURL = ref('')
+
+const oauthProviders: Record<string, { buttonLabel: string; needsStoreURL?: boolean; storePlaceholder?: string }> = {
+  google_calendar: { buttonLabel: 'Connect with Google' },
+  google_sheets: { buttonLabel: 'Connect with Google' },
+  outlook_calendar: { buttonLabel: 'Connect with Microsoft' },
+  woocommerce: { buttonLabel: 'Approve in WooCommerce', needsStoreURL: true, storePlaceholder: 'https://yourstore.com' },
+  shopify: { buttonLabel: 'Approve in Shopify', needsStoreURL: true, storePlaceholder: 'your-store.myshopify.com' },
+  hubspot: { buttonLabel: 'Connect with HubSpot' },
+  slack: { buttonLabel: 'Add to Slack' },
+  zoom: { buttonLabel: 'Connect with Zoom' }
+}
 
 const activeTopTab = ref<'catalog' | 'meetings'>('catalog')
 const activeCategory = ref<string>('all')
@@ -238,8 +253,10 @@ const filteredIntegrations = computed(() => {
 
 function openConfigDrawer(item: OrgIntegrationItem) {
   activeProvider.value = item
-  formEnabled.value = item.is_enabled || true
+  formEnabled.value = item.id ? item.is_enabled : true
   formAccountEmail.value = item.account_email || ''
+  showManualCreds.value = !oauthProviders[item.provider]
+  oauthStoreURL.value = String(item.config?.store_url || item.config?.store_domain || '')
 
   const saved = item.config || {}
   const cfg: Record<string, any> = {}
@@ -319,6 +336,31 @@ function buildPayloadConfig() {
   return cfg
 }
 
+async function handleOneClickConnect() {
+  if (!activeProvider.value) return
+  const meta = oauthProviders[activeProvider.value.provider]
+  if (meta?.needsStoreURL && !oauthStoreURL.value.trim()) {
+    toast.error(`Please enter your ${activeProvider.value.display_name} store URL first`)
+    return
+  }
+  connectingOAuth.value = true
+  try {
+    const res = await integrationsService.startOAuth(activeProvider.value.provider, oauthStoreURL.value.trim())
+    const authURL = (res.data as any)?.data?.auth_url || (res.data as any)?.auth_url
+    if (!authURL) {
+      toast.error('Could not start approval flow')
+      return
+    }
+    window.location.href = authURL
+  } catch (err: any) {
+    const msg = err?.response?.data?.message || '1-click approval not configured yet — you can use Advanced manual keys below'
+    toast.error(msg)
+    showManualCreds.value = true
+  } finally {
+    connectingOAuth.value = false
+  }
+}
+
 async function saveProviderConfig() {
   if (!activeProvider.value) return
   saving.value = true
@@ -393,7 +435,20 @@ function formatTime(ts?: string) {
   return d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
-onMounted(() => loadAll(false))
+onMounted(async () => {
+  await loadAll(false)
+  const connected = route.query.connected as string | undefined
+  const oauthErr = route.query.oauth_error as string | undefined
+  if (connected) {
+    toast.success(`${connected.replace(/_/g, ' ')} connected successfully!`)
+    const match = integrations.value.find(i => i.provider === connected)
+    if (match) openConfigDrawer(match)
+    router.replace({ path: '/integrations' })
+  } else if (oauthErr) {
+    toast.error(`Connection cancelled or failed: ${oauthErr}`)
+    router.replace({ path: '/integrations' })
+  }
+})
 onActivated(() => loadAll(true))
 </script>
 
@@ -676,34 +731,91 @@ onActivated(() => loadAll(true))
               {{ providerFieldDefs[activeProvider.provider]?.guide || activeProvider.description }}
             </div>
 
-            <!-- Step 1: Credentials -->
+            <!-- Step 1: 1-Click Approval Connect (Zero manual key hunting!) -->
             <div class="space-y-3">
               <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 light:text-slate-500">
-                1. Connection Credentials
+                1. Connect Account
               </div>
 
-              <label class="flex items-center justify-between p-3 rounded-xl border border-white/10 light:border-slate-200 cursor-pointer">
-                <span class="text-xs font-semibold text-white light:text-slate-800">Enable Connector</span>
-                <input type="checkbox" v-model="formEnabled" class="h-4 w-4 accent-emerald-600 rounded" />
-              </label>
-
-              <div class="space-y-1">
-                <label class="text-[11px] font-semibold text-slate-400 light:text-slate-600">Account Email / Label (optional)</label>
-                <Input v-model="formAccountEmail" placeholder="team@yourcompany.com" class="h-10 text-xs" />
-              </div>
-
+              <!-- 1-Click OAuth / Store Approval Card -->
               <div
-                v-for="field in (providerFieldDefs[activeProvider.provider]?.fields || [])"
-                :key="field.key"
-                class="space-y-1"
+                v-if="oauthProviders[activeProvider.provider]"
+                class="rounded-2xl border border-emerald-500/25 light:border-emerald-200 bg-white/[0.03] light:bg-slate-50 p-4 space-y-3"
               >
-                <label class="text-[11px] font-semibold text-slate-400 light:text-slate-600">{{ field.label }}</label>
-                <Input
-                  v-model="formConfig[field.key]"
-                  :type="field.secret ? 'password' : 'text'"
-                  :placeholder="field.placeholder"
-                  class="h-10 text-xs font-mono"
-                />
+                <div v-if="activeProvider.is_enabled && activeProvider.status === 'connected'" class="flex items-center justify-between gap-2 text-xs">
+                  <span class="inline-flex items-center gap-1.5 font-semibold text-emerald-600">
+                    <CheckCircle2 class="h-4 w-4" />
+                    Connected {{ activeProvider.account_email ? '(' + activeProvider.account_email + ')' : '' }}
+                  </span>
+                  <button type="button" class="text-[11px] font-semibold text-slate-400 hover:text-emerald-600 underline" @click="handleOneClickConnect">
+                    Reconnect
+                  </button>
+                </div>
+
+                <div v-if="oauthProviders[activeProvider.provider]?.needsStoreURL" class="space-y-1">
+                  <label class="text-[11px] font-semibold text-slate-400 light:text-slate-600">Your Store URL</label>
+                  <Input
+                    v-model="oauthStoreURL"
+                    autocomplete="off"
+                    :placeholder="oauthProviders[activeProvider.provider]?.storePlaceholder"
+                    class="h-10 text-xs"
+                  />
+                </div>
+
+                <Button
+                  type="button"
+                  class="w-full h-11 bg-[#0A4740] hover:bg-[#083832] text-white text-xs font-bold gap-2 rounded-xl"
+                  :disabled="connectingOAuth"
+                  @click="handleOneClickConnect"
+                >
+                  <ExternalLink class="h-4 w-4" />
+                  {{ connectingOAuth ? 'Redirecting to approval screen...' : oauthProviders[activeProvider.provider].buttonLabel }}
+                </Button>
+
+                <div class="text-center">
+                  <button
+                    type="button"
+                    @click="showManualCreds = !showManualCreds"
+                    class="text-[11px] font-medium text-slate-400 hover:text-slate-600 underline"
+                  >
+                    {{ showManualCreds ? 'Hide manual API credentials' : 'Advanced: Connect manually with API keys' }}
+                  </button>
+                </div>
+              </div>
+
+              <!-- Manual Credentials (hidden by default for 1-click OAuth providers; always shown for API-key providers) -->
+              <div v-if="showManualCreds" class="space-y-3 pt-1">
+                <label class="flex items-center justify-between p-3 rounded-xl border border-white/10 light:border-slate-200 cursor-pointer">
+                  <span class="text-xs font-semibold text-white light:text-slate-800">Enable Connector</span>
+                  <input type="checkbox" v-model="formEnabled" class="h-4 w-4 accent-emerald-600 rounded" />
+                </label>
+
+                <div class="space-y-1">
+                  <label class="text-[11px] font-semibold text-slate-400 light:text-slate-600">Account Label (optional)</label>
+                  <Input
+                    v-model="formAccountEmail"
+                    autocomplete="off"
+                    name="nexwhat_integ_label"
+                    placeholder="My Store / Team Calendar"
+                    class="h-10 text-xs"
+                  />
+                </div>
+
+                <div
+                  v-for="field in (providerFieldDefs[activeProvider.provider]?.fields || [])"
+                  :key="field.key"
+                  class="space-y-1"
+                >
+                  <label class="text-[11px] font-semibold text-slate-400 light:text-slate-600">{{ field.label }}</label>
+                  <Input
+                    v-model="formConfig[field.key]"
+                    :type="field.secret ? 'password' : 'text'"
+                    :name="'nexwhat_' + activeProvider.provider + '_' + field.key"
+                    autocomplete="new-password"
+                    :placeholder="field.placeholder"
+                    class="h-10 text-xs font-mono"
+                  />
+                </div>
               </div>
             </div>
 

@@ -421,6 +421,98 @@ func (a *App) TestIntegration(r *fastglue.Request) error {
 				}
 			}
 		}
+	case "shopify":
+		domain := strings.TrimRight(strings.TrimPrefix(strings.TrimPrefix(jsonbStr(rec.Config, "store_domain"), "https://"), "http://"), "/")
+		token := jsonbStr(rec.Config, "access_token")
+		if domain == "" || token == "" {
+			testErr = fmt.Errorf("Shopify store domain and access token are required")
+		} else {
+			req, _ := http.NewRequestWithContext(ctx, "GET", fmt.Sprintf("https://%s/admin/api/2024-10/shop.json", domain), nil)
+			req.Header.Set("X-Shopify-Access-Token", token)
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				testErr = err
+			} else {
+				defer resp.Body.Close()
+				if resp.StatusCode >= 300 {
+					testErr = fmt.Errorf("Shopify returned HTTP %d", resp.StatusCode)
+				}
+			}
+		}
+	case "woocommerce":
+		storeURL := strings.TrimRight(jsonbStr(rec.Config, "store_url"), "/")
+		ck := jsonbStr(rec.Config, "consumer_key")
+		cs := jsonbStr(rec.Config, "consumer_secret")
+		if storeURL == "" || ck == "" || cs == "" {
+			testErr = fmt.Errorf("WooCommerce store URL, consumer key, and consumer secret are required")
+		} else {
+			u := fmt.Sprintf("%s/wp-json/wc/v3/products?per_page=1&consumer_key=%s&consumer_secret=%s", storeURL, url.QueryEscape(ck), url.QueryEscape(cs))
+			req, _ := http.NewRequestWithContext(ctx, "GET", u, nil)
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				testErr = err
+			} else {
+				defer resp.Body.Close()
+				if resp.StatusCode >= 300 {
+					testErr = fmt.Errorf("WooCommerce returned HTTP %d", resp.StatusCode)
+				}
+			}
+		}
+	case "razorpay":
+		keyID := jsonbStr(rec.Config, "key_id")
+		keySecret := jsonbStr(rec.Config, "key_secret")
+		if keyID == "" || keySecret == "" {
+			testErr = fmt.Errorf("Razorpay Key ID and Key Secret are required")
+		} else {
+			req, _ := http.NewRequestWithContext(ctx, "GET", "https://api.razorpay.com/v1/payment_links?count=1", nil)
+			req.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(keyID+":"+keySecret)))
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				testErr = err
+			} else {
+				defer resp.Body.Close()
+				if resp.StatusCode >= 300 {
+					testErr = fmt.Errorf("Razorpay returned HTTP %d (check Key ID / Secret)", resp.StatusCode)
+				}
+			}
+		}
+	case "stripe":
+		secretKey := jsonbStr(rec.Config, "secret_key")
+		if secretKey == "" {
+			testErr = fmt.Errorf("Stripe Secret Key is required")
+		} else {
+			req, _ := http.NewRequestWithContext(ctx, "GET", "https://api.stripe.com/v1/balance", nil)
+			req.Header.Set("Authorization", "Bearer "+secretKey)
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				testErr = err
+			} else {
+				defer resp.Body.Close()
+				if resp.StatusCode >= 300 {
+					testErr = fmt.Errorf("Stripe returned HTTP %d (check Secret Key)", resp.StatusCode)
+				}
+			}
+		}
+	case "zoom":
+		accountID := jsonbStr(rec.Config, "account_id")
+		clientID := jsonbStr(rec.Config, "client_id")
+		clientSecret := jsonbStr(rec.Config, "client_secret")
+		if jsonbStr(rec.Config, "access_token") == "" && (accountID == "" || clientID == "" || clientSecret == "") {
+			testErr = fmt.Errorf("Zoom requires OAuth connection or Account ID + Client ID + Client Secret")
+		} else if accountID != "" && clientID != "" && clientSecret != "" {
+			u := fmt.Sprintf("https://zoom.us/oauth/token?grant_type=account_credentials&account_id=%s", url.QueryEscape(accountID))
+			req, _ := http.NewRequestWithContext(ctx, "POST", u, nil)
+			req.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(clientID+":"+clientSecret)))
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				testErr = err
+			} else {
+				defer resp.Body.Close()
+				if resp.StatusCode >= 300 {
+					testErr = fmt.Errorf("Zoom OAuth returned HTTP %d", resp.StatusCode)
+				}
+			}
+		}
 	default:
 		// Validate at least one non-empty config value exists
 		hasVal := false
@@ -600,18 +692,15 @@ func (a *App) autoScheduleMeetingIfRequested(orgID uuid.UUID, lead *models.Lead,
 		return // already scheduled
 	}
 
-	// Check org meeting automation settings
-	var settingsRec models.OrgIntegration
-	hasSettings := a.DB.Where("organization_id = ? AND provider = ?", orgID, "meeting_automation").First(&settingsRec).Error == nil
-	if hasSettings && !jsonbBool(settingsRec.Config, "auto_schedule", true) {
-		return
-	}
-
-	// Require at least one active calendar integration OR configured SMTP to auto-schedule
+	// Require at least one active calendar integration to auto-schedule
 	var calRec models.OrgIntegration
 	hasCalendar := a.DB.Where("organization_id = ? AND category = 'calendar' AND is_enabled = true", orgID).First(&calRec).Error == nil
 	if !hasCalendar {
 		return // Only auto-schedule when the org has connected/enabled a calendar integration
+	}
+	// Respect auto_schedule toggle stored directly inside the connected calendar connector
+	if !jsonbBool(calRec.Config, "auto_schedule", true) {
+		return
 	}
 
 	// Extract slot text & email from extracted fields
@@ -1025,24 +1114,46 @@ func (a *App) sendOrgWhatsAppText(ctx context.Context, orgID uuid.UUID, contact 
 	}
 
 	waClientAccount := a.toWhatsAppAccount(&waAccount)
-	rcpt := whatsapp.Recipient{Phone: contact.PhoneNumber}
+	cleanPhone := strings.TrimPrefix(strings.TrimSpace(contact.PhoneNumber), "+")
+	rcpt := whatsapp.Recipient{Phone: cleanPhone}
 	waMsgID, err := a.WhatsApp.SendTextMessage(ctx, waClientAccount, rcpt, text)
 	if err != nil {
 		return err
 	}
 
-	outMsg := models.Message{
-		OrganizationID:    orgID,
-		WhatsAppAccount:   waAccount.Name,
-		ContactID:         contact.ID,
-		WhatsAppMessageID: waMsgID,
-		Direction:         models.DirectionOutgoing,
-		MessageType:       models.MessageTypeText,
-		Content:           text,
-		Status:            models.MessageStatusSent,
-		Metadata:          models.JSONB(meta),
+	// Resolve or create real Contact so outgoing message never uses uuid.Nil and always appears in Conversations
+	contactID := contact.ID
+	if contactID == uuid.Nil {
+		var existing models.Contact
+		if err := a.DB.Where("organization_id = ? AND phone_number = ?", orgID, cleanPhone).First(&existing).Error; err == nil {
+			contactID = existing.ID
+		} else {
+			newContact := models.Contact{
+				OrganizationID:  orgID,
+				PhoneNumber:     cleanPhone,
+				ProfileName:     cleanPhone,
+				WhatsAppAccount: waAccount.Name,
+			}
+			if createErr := a.DB.Create(&newContact).Error; createErr == nil {
+				contactID = newContact.ID
+			}
+		}
 	}
-	_ = a.DB.Create(&outMsg)
+
+	if contactID != uuid.Nil {
+		outMsg := models.Message{
+			OrganizationID:    orgID,
+			WhatsAppAccount:   waAccount.Name,
+			ContactID:         contactID,
+			WhatsAppMessageID: waMsgID,
+			Direction:         models.DirectionOutgoing,
+			MessageType:       models.MessageTypeText,
+			Content:           text,
+			Status:            models.MessageStatusSent,
+			Metadata:          models.JSONB(meta),
+		}
+		_ = a.DB.Create(&outMsg)
+	}
 	return nil
 }
 
