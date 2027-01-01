@@ -957,6 +957,9 @@ func setupRoutes(g *fastglue.Fastglue, app *handlers.App, lo logf.Logger, basePa
 	g.DELETE("/api/leads/{id}", app.DeleteLead)
 	g.POST("/api/leads/{id}/schedule-meeting", app.ScheduleLeadMeeting)
 
+	// Unified Cross-Platform Master AI Co-Pilot
+	g.POST("/api/copilot/assist", app.MasterCopilotAssist)
+
 	// Organization-Specific Integrations Hub & Auto-Meeting Scheduler
 	g.GET("/api/integrations", app.ListIntegrations)
 	g.GET("/api/integrations/meetings", app.ListScheduledMeetings)

@@ -22,6 +22,7 @@ import { invalidateSWRByUrl } from '@/lib/swrCache'
 import OrganizationSwitcher from './OrganizationSwitcher.vue'
 import UserMenu from './UserMenu.vue'
 import ActiveCallPanel from '@/components/calling/ActiveCallPanel.vue'
+import MasterCopilotPanel from '@/components/copilot/MasterCopilotPanel.vue'
 import { ScrollToTop } from '@/components/shared'
 import { navigationSections, type NavSection } from './navigation'
 
@@ -437,5 +438,8 @@ const handleLogout = async () => {
       <ActiveCallPanel />
       <ScrollToTop />
     </main>
+
+    <!-- Inbuilt Right-Side Master AI Co-Pilot (context-aware across every page) -->
+    <MasterCopilotPanel v-if="authStore.isAuthenticated && authStore.hasActivePlan" />
   </div>
 </template>

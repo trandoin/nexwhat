@@ -210,6 +210,25 @@ function sanitizeScreensForMeta(screens: any[]): any[] {
     layout: { type: screen.layout?.type || 'SingleColumnLayout', children: (screen.layout?.children || []).map((comp: any) => { const { id, ...rest } = comp; return componentsWithoutId.includes(comp.type) ? rest : comp }) }
   }))
 }
+
+const handleApplyFormScreens = (ev: Event) => {
+  const detail = (ev as CustomEvent).detail || {}
+  const screens = Array.isArray(detail.screens) ? detail.screens : []
+  if (screens.length === 0) return
+  if (showEditDialog.value) {
+    editFlowBuilderData.value = { version: '5.0', screens }
+    if (detail.name) editFormData.value.name = detail.name
+    if (detail.category) editFormData.value.category = detail.category
+  } else {
+    showCreateDialog.value = true
+    flowBuilderData.value = { version: '5.0', screens }
+    if (detail.name) formData.value.name = detail.name
+    if (detail.category) formData.value.category = detail.category
+  }
+}
+const handleRefreshFlows = () => { fetchFlows() }
+window.addEventListener('nexwhat:apply-form-screens', handleApplyFormScreens)
+window.addEventListener('nexwhat:refresh-flows', handleRefreshFlows)
 </script>
 
 <template>

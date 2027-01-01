@@ -605,6 +605,15 @@ export interface EcommerceOrderItem {
   created_at?: string
 }
 
+export const copilotService = {
+  assist: (data: {
+    prompt: string
+    current_route: string
+    contact_id?: string
+    history?: Array<{ role: string; text: string }>
+  }) => api.post('/copilot/assist', data, { timeout: 60000 }),
+}
+
 export const ecommerceService = {
   getHub: () => api.get('/ecommerce/hub'),
   createProduct: (data: { name: string; description?: string; price: number; currency?: string; image_url?: string; url?: string; sku?: string }) =>
