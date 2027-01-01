@@ -128,7 +128,20 @@ func (a *App) MasterCopilotAssist(r *fastglue.Request) error {
 		}
 	}
 
-	histJSON, _ := json.Marshal(req.History)
+	var histLines []string
+	for _, h := range req.History {
+		role := "User"
+		if h["role"] == "assistant" {
+			role = "Co-Pilot"
+		}
+		if t := strings.TrimSpace(h["text"]); t != "" {
+			histLines = append(histLines, fmt.Sprintf("%s: %s", role, t))
+		}
+	}
+	historyTranscript := "No previous turns in this session."
+	if len(histLines) > 0 {
+		historyTranscript = strings.Join(histLines, "\n")
+	}
 	systemPrompt := wrapSystemPromptWithGuardrails("NexWhat Master Co-Pilot", fmt.Sprintf(`You are **NexWhat Master Co-Pilot**, an inbuilt cross-platform AI assistant inside the NexWhat WhatsApp Business platform.
 Current User Page: %s
 Default WhatsApp Account: %s
@@ -136,6 +149,10 @@ Default WhatsApp Account: %s
 === LIVE ORGANIZATION CONTEXT ===
 %s
 =================================
+
+MEMORY & CONTINUITY RULE:
+- Always read the Previous Conversation History carefully and maintain full continuity with earlier user instructions, refinements, and already-executed actions.
+- Never forget earlier requirements or ask for details the user already gave in previous turns.
 
 You can help the user with ANY task across NexWhat AND propose 1-click executable actions!
 Return STRICT JSON ONLY (no markdown fences) with this exact schema:
@@ -190,7 +207,7 @@ Action payload schemas (include in "actions" ONLY when the user wants to create/
    { "path": "/leads | /integrations | /ecommerce | /flows | /chatbot/flows | /agents | /templates | /campaigns" }`,
 		req.CurrentRoute, defaultAccountName, strings.Join(ctxParts, "\n\n"), defaultAccountName))
 
-	userPrompt := fmt.Sprintf("Conversation history: %s\n\nUser request: %s", string(histJSON), prompt)
+	userPrompt := fmt.Sprintf("=== PREVIOUS CONVERSATION HISTORY ===\n%s\n=====================================\n\nCurrent User Request: %s", historyTranscript, prompt)
 
 	raw, err := a.callAgentLLM(ctx, orgID, systemPrompt, userPrompt, true)
 	if err != nil {

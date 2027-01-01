@@ -661,7 +661,7 @@ async function generateFlowWithAI(customPrompt?: string) {
   try {
     const currentGraph = nodes.value.length > 1 ? toGraphPayload() : undefined
     const history = aiCopilotMessages.value
-      .slice(-7, -1)
+      .slice(-21, -1)
       .map(m => ({ role: m.role, text: m.text }))
     const res = await chatbotService.generateFlow(
       prompt,

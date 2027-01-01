@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
 import { copilotService, flowsService } from '@/services/api'
 import { Button } from '@/components/ui/button'
 import { toast } from 'vue-sonner'
@@ -33,6 +34,7 @@ interface CopilotMsg {
 
 const route = useRoute()
 const router = useRouter()
+const authStore = useAuthStore()
 
 const isOpen = ref(false)
 const inputText = ref('')
@@ -40,14 +42,17 @@ const sending = ref(false)
 const executingActionKey = ref<string | null>(null)
 const scrollContainer = ref<HTMLElement | null>(null)
 
-const STORAGE_KEY = 'nexwhat_master_copilot_history_v1'
+function getStorageKey() {
+  const orgId = authStore.currentOrganization?.id || authStore.user?.organization_id || 'default'
+  return `nexwhat_master_copilot_${orgId}_v1`
+}
 
 function loadHistory(): CopilotMsg[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = localStorage.getItem(getStorageKey())
     if (raw) {
       const parsed = JSON.parse(raw)
-      if (Array.isArray(parsed)) return parsed.slice(-30)
+      if (Array.isArray(parsed)) return parsed.slice(-50)
     }
   } catch {
     // ignore storage errors
@@ -57,11 +62,19 @@ function loadHistory(): CopilotMsg[] {
 
 const messages = ref<CopilotMsg[]>(loadHistory())
 
+// Reload org-scoped Co-Pilot history whenever the user switches organizations
+watch(
+  () => authStore.currentOrganization?.id,
+  () => {
+    messages.value = loadHistory()
+  }
+)
+
 watch(
   messages,
   (val) => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(val.slice(-30)))
+      localStorage.setItem(getStorageKey(), JSON.stringify(val.slice(-50)))
     } catch {
       // ignore
     }
@@ -153,7 +166,15 @@ async function sendMessage(overridePrompt?: string) {
 
   sending.value = true
   try {
-    const history = messages.value.slice(-8, -1).map(m => ({ role: m.role, text: m.text }))
+    // Send full recent multi-turn history (up to 20 turns) including executed action outcomes
+    const history = messages.value.slice(-21, -1).map(m => {
+      let text = m.text
+      if (m.actions && m.actions.length > 0) {
+        const done = m.actions.filter(a => a.executed).map(a => a.label)
+        if (done.length > 0) text += `\n[Executed actions: ${done.join(', ')}]`
+      }
+      return { role: m.role, text }
+    })
     const contactId = typeof route.params.contactId === 'string' ? route.params.contactId : ''
 
     const res = await copilotService.assist({
@@ -249,7 +270,7 @@ async function executeAction(msgId: string, idx: number, action: CopilotAction) 
 
 function clearHistory() {
   messages.value = []
-  localStorage.removeItem(STORAGE_KEY)
+  localStorage.removeItem(getStorageKey())
 }
 
 function handleKeydown(e: KeyboardEvent) {

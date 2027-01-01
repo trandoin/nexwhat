@@ -183,9 +183,10 @@ async function applyChangeInstruction(text?: string) {
   isRefining.value = true
   try {
     const history: Array<{ role: string; text: string }> = []
-    for (const item of aiActionLog.value.slice(-5)) {
+    for (const item of aiActionLog.value.slice(-16)) {
       history.push({ role: 'user', text: item.instruction })
-      history.push({ role: 'assistant', text: item.reply })
+      const statusTag = item.status === 'applied' ? ' [Approved & Applied]' : item.status === 'discarded' ? ' [Discarded]' : ''
+      history.push({ role: 'assistant', text: item.reply + statusTag })
     }
     const res = await agentsService.refine(agent.value.id, instr, true, history)
     const data = res.data?.data || res.data
