@@ -992,6 +992,8 @@ func setupRoutes(g *fastglue.Fastglue, app *handlers.App, lo logf.Logger, basePa
 	g.PUT("/api/admin/ai-settings", app.UpdateAdminAISettings)
 	g.POST("/api/admin/ai-settings/test", app.TestAdminAISettings)
 	g.POST("/api/admin/ai-settings/evals", app.RunAdminAIEvals)
+	g.GET("/api/admin/oauth-settings", app.GetAdminOAuthSettings)
+	g.PUT("/api/admin/oauth-settings", app.UpdateAdminOAuthSettings)
 
 	// Serve embedded frontend (SPA)
 	if frontend.IsEmbedded() {

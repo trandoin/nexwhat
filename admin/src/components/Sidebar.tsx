@@ -11,7 +11,8 @@ import {
   ShieldCheck,
   CreditCard,
   Lock,
-  Cpu
+  Cpu,
+  Plug
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 
@@ -29,7 +30,8 @@ export const Sidebar: React.FC = () => {
     { to: '/organizations', label: 'Customer Orgs', icon: Building2 },
     { to: '/plans', label: 'Plan Management', icon: Layers },
     { to: '/permissions', label: 'Permission Matrix', icon: ShieldAlert },
-    { to: '/ai-settings', label: 'AI Engine', icon: Cpu }
+    { to: '/ai-settings', label: 'AI Engine', icon: Cpu },
+    { to: '/oauth-apps', label: 'OAuth Apps', icon: Plug }
   ]
 
   return (

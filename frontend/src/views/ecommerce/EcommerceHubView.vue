@@ -506,7 +506,7 @@ onActivated(() => loadHub(true))
 
     <!-- ADD PRODUCT DRAWER -->
     <Teleport to="body">
-      <div v-if="showProductDrawer" class="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-[2px]" @click.self="showProductDrawer = false">
+      <div v-if="showProductDrawer" class="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-[2px]">
         <aside class="w-full max-w-md h-full bg-[#0d121d] light:bg-white border-l border-white/10 light:border-slate-200 shadow-2xl flex flex-col">
           <div class="px-6 py-4 bg-[#0A4740] text-white flex items-center justify-between">
             <h2 class="text-base font-bold text-white">Add Product</h2>
@@ -537,7 +537,7 @@ onActivated(() => loadHub(true))
 
     <!-- NEW ORDER DRAWER -->
     <Teleport to="body">
-      <div v-if="showOrderDrawer" class="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-[2px]" @click.self="showOrderDrawer = false">
+      <div v-if="showOrderDrawer" class="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-[2px]">
         <aside class="w-full max-w-md h-full bg-[#0d121d] light:bg-white border-l border-white/10 light:border-slate-200 shadow-2xl flex flex-col">
           <div class="px-6 py-4 bg-[#0A4740] text-white flex items-center justify-between">
             <h2 class="text-base font-bold text-white">Create WhatsApp Order</h2>
@@ -582,7 +582,7 @@ onActivated(() => loadHub(true))
 
     <!-- RIGHT-SIDE ORDER DETAIL DRAWER -->
     <Teleport to="body">
-      <div v-if="selectedOrder" class="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-[2px]" @click.self="selectedOrder = null">
+      <div v-if="selectedOrder" class="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-[2px]">
         <aside class="w-full max-w-lg h-full bg-[#0d121d] light:bg-white border-l border-white/10 light:border-slate-200 shadow-2xl flex flex-col">
           <div class="px-6 py-4 bg-[#0A4740] text-white flex items-center justify-between">
             <div>
@@ -643,7 +643,7 @@ onActivated(() => loadHub(true))
     </Teleport>
     <!-- SEND PRODUCT ON WHATSAPP MODAL -->
     <Teleport to="body">
-      <div v-if="sendProductModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-[2px] p-4" @click.self="sendProductModal = null">
+      <div v-if="sendProductModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-[2px] p-4">
         <div class="w-full max-w-md rounded-2xl bg-[#0d121d] light:bg-white border border-white/10 light:border-slate-200 shadow-2xl overflow-hidden">
           <div class="px-5 py-4 bg-[#0A4740] text-white flex items-center justify-between">
             <h3 class="text-sm font-bold text-white">Send Product on WhatsApp</h3>

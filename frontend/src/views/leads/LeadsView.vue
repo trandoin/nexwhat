@@ -616,7 +616,6 @@ onActivated(() => loadLeads(true))
       <div
         v-if="selectedLead"
         class="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-[2px]"
-        @click.self="closeDrawer"
       >
         <aside class="w-full max-w-lg h-full bg-[#0d121d] light:bg-white border-l border-white/10 light:border-slate-200 shadow-2xl flex flex-col overflow-hidden">
           <!-- Drawer Header -->

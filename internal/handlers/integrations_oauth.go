@@ -64,6 +64,10 @@ func (a *App) verifyOAuthState(token string) (*oauthStatePayload, error) {
 }
 
 func (a *App) resolvePublicBaseURL(r *fastglue.Request) string {
+	var ps models.PlatformSetting
+	if err := a.DB.Where("key = 'app_public_url'").First(&ps).Error; err == nil && strings.TrimSpace(ps.Value) != "" {
+		return strings.TrimRight(strings.TrimSpace(ps.Value), "/")
+	}
 	if envURL := strings.TrimRight(os.Getenv("APP_PUBLIC_URL"), "/"); envURL != "" {
 		return envURL
 	}
@@ -676,4 +680,88 @@ func (a *App) HandlePaymentWebhook(r *fastglue.Request) error {
 	})
 
 	return r.SendEnvelope(map[string]string{"status": "paid"})
+}
+
+var adminOAuthKeys = []string{
+	"app_public_url",
+	"google_oauth_client_id",
+	"google_oauth_client_secret",
+	"microsoft_oauth_client_id",
+	"microsoft_oauth_client_secret",
+	"shopify_api_key",
+	"shopify_api_secret",
+	"hubspot_client_id",
+	"hubspot_client_secret",
+	"slack_client_id",
+	"slack_client_secret",
+	"zoom_client_id",
+	"zoom_client_secret",
+}
+
+// GetAdminOAuthSettings returns platform-wide OAuth App credentials (with secrets masked) for the Master Portal.
+func (a *App) GetAdminOAuthSettings(r *fastglue.Request) error {
+	values := map[string]string{}
+	configured := map[string]bool{}
+
+	for _, k := range adminOAuthKeys {
+		val := strings.TrimSpace(os.Getenv(strings.ToUpper(k)))
+		var ps models.PlatformSetting
+		if err := a.DB.Where("key = ?", k).First(&ps).Error; err == nil && strings.TrimSpace(ps.Value) != "" {
+			val = strings.TrimSpace(ps.Value)
+		}
+		isSecret := strings.Contains(k, "secret")
+		if val != "" {
+			configured[k] = true
+			if isSecret {
+				values[k] = "••••••••"
+			} else {
+				values[k] = val
+			}
+		} else {
+			values[k] = ""
+			configured[k] = false
+		}
+	}
+
+	if values["app_public_url"] == "" {
+		values["app_public_url"] = a.resolvePublicBaseURL(r)
+	}
+
+	return r.SendEnvelope(map[string]any{
+		"settings":   values,
+		"configured": configured,
+	})
+}
+
+// UpdateAdminOAuthSettings saves platform-wide OAuth App credentials in platform_settings so all client orgs get 1-Click Connect.
+func (a *App) UpdateAdminOAuthSettings(r *fastglue.Request) error {
+	var req map[string]string
+	if err := a.decodeRequest(r, &req); err != nil {
+		return nil
+	}
+
+	allowed := map[string]bool{}
+	for _, k := range adminOAuthKeys {
+		allowed[k] = true
+	}
+
+	for k, v := range req {
+		if !allowed[k] {
+			continue
+		}
+		trimmed := strings.TrimSpace(v)
+		// Preserve existing secret when masked placeholder is sent back
+		if strings.Contains(k, "secret") && (trimmed == "" || strings.Contains(trimmed, "••••")) {
+			continue
+		}
+		var ps models.PlatformSetting
+		err := a.DB.Where("key = ?", k).First(&ps).Error
+		if err != nil {
+			_ = a.DB.Create(&models.PlatformSetting{Key: k, Value: trimmed})
+		} else {
+			_ = a.DB.Model(&ps).Update("value", trimmed)
+		}
+	}
+
+	return a.GetAdminOAuthSettings(r)
 }

@@ -8,6 +8,7 @@ import { Organizations } from './pages/Organizations'
 import { Plans } from './pages/Plans'
 import { Permissions } from './pages/Permissions'
 import { AISettings } from './pages/AISettings'
+import { OAuthApps } from './pages/OAuthApps'
 import { SecretGate } from './components/SecretGate'
 
 // Protected Route Guard
@@ -50,6 +51,7 @@ export const App: React.FC = () => {
               <Route path="plans" element={<Plans />} />
               <Route path="permissions" element={<Permissions />} />
               <Route path="ai-settings" element={<AISettings />} />
+              <Route path="oauth-apps" element={<OAuthApps />} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />
