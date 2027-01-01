@@ -63,10 +63,27 @@ func (a *App) verifyOAuthState(token string) (*oauthStatePayload, error) {
 	return &p, nil
 }
 
-func (a *App) resolvePublicBaseURL(r *fastglue.Request) string {
+func (a *App) getPlatformSettingStr(key string) string {
 	var ps models.PlatformSetting
-	if err := a.DB.Where("key = 'app_public_url'").First(&ps).Error; err == nil && strings.TrimSpace(ps.Value) != "" {
-		return strings.TrimRight(strings.TrimSpace(ps.Value), "/")
+	if err := a.DB.Where("key = ?", key).First(&ps).Error; err != nil || ps.Value == nil {
+		return ""
+	}
+	return jsonbStr(ps.Value, "value")
+}
+
+func (a *App) setPlatformSettingStr(key, val string) {
+	payload := models.JSONB{"value": val}
+	var ps models.PlatformSetting
+	if err := a.DB.Where("key = ?", key).First(&ps).Error; err != nil {
+		_ = a.DB.Create(&models.PlatformSetting{Key: key, Value: payload})
+	} else {
+		_ = a.DB.Model(&ps).Update("value", payload)
+	}
+}
+
+func (a *App) resolvePublicBaseURL(r *fastglue.Request) string {
+	if saved := a.getPlatformSettingStr("app_public_url"); saved != "" {
+		return strings.TrimRight(saved, "/")
 	}
 	if envURL := strings.TrimRight(os.Getenv("APP_PUBLIC_URL"), "/"); envURL != "" {
 		return envURL
@@ -104,17 +121,11 @@ func (a *App) getPlatformOAuthCreds(provider string) (clientID, clientSecret str
 	}
 	clientID = strings.TrimSpace(os.Getenv(pair[0]))
 	clientSecret = strings.TrimSpace(os.Getenv(pair[1]))
-	if clientID == "" {
-		var s models.PlatformSetting
-		if err := a.DB.Where("key = ?", strings.ToLower(pair[0])).First(&s).Error; err == nil {
-			clientID = strings.TrimSpace(s.Value)
-		}
+	if savedID := a.getPlatformSettingStr(strings.ToLower(pair[0])); savedID != "" {
+		clientID = savedID
 	}
-	if clientSecret == "" {
-		var s models.PlatformSetting
-		if err := a.DB.Where("key = ?", strings.ToLower(pair[1])).First(&s).Error; err == nil {
-			clientSecret = strings.TrimSpace(s.Value)
-		}
+	if savedSecret := a.getPlatformSettingStr(strings.ToLower(pair[1])); savedSecret != "" {
+		clientSecret = savedSecret
 	}
 	return clientID, clientSecret
 }
@@ -705,9 +716,8 @@ func (a *App) GetAdminOAuthSettings(r *fastglue.Request) error {
 
 	for _, k := range adminOAuthKeys {
 		val := strings.TrimSpace(os.Getenv(strings.ToUpper(k)))
-		var ps models.PlatformSetting
-		if err := a.DB.Where("key = ?", k).First(&ps).Error; err == nil && strings.TrimSpace(ps.Value) != "" {
-			val = strings.TrimSpace(ps.Value)
+		if saved := a.getPlatformSettingStr(k); saved != "" {
+			val = saved
 		}
 		isSecret := strings.Contains(k, "secret")
 		if val != "" {
@@ -754,13 +764,7 @@ func (a *App) UpdateAdminOAuthSettings(r *fastglue.Request) error {
 		if strings.Contains(k, "secret") && (trimmed == "" || strings.Contains(trimmed, "••••")) {
 			continue
 		}
-		var ps models.PlatformSetting
-		err := a.DB.Where("key = ?", k).First(&ps).Error
-		if err != nil {
-			_ = a.DB.Create(&models.PlatformSetting{Key: k, Value: trimmed})
-		} else {
-			_ = a.DB.Model(&ps).Update("value", trimmed)
-		}
+		a.setPlatformSettingStr(k, trimmed)
 	}
 
 	return a.GetAdminOAuthSettings(r)
