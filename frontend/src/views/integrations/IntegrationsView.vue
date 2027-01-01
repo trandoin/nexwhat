@@ -347,20 +347,20 @@ function categoryIcon(cat: string) {
 }
 
 const providerBrandMeta: Record<string, { logo: string; bg: string }> = {
-  google_calendar: { logo: 'https://cdn.simpleicons.org/googlecalendar/4285F4', bg: 'bg-blue-500/10' },
-  outlook_calendar: { logo: 'https://cdn.simpleicons.org/microsoftoutlook/0078D4', bg: 'bg-sky-500/10' },
-  calcom: { logo: 'https://cdn.simpleicons.org/caldotcom/111827', bg: 'bg-slate-500/10' },
-  zoom: { logo: 'https://cdn.simpleicons.org/zoom/0B5CFF', bg: 'bg-blue-600/10' },
-  google_sheets: { logo: 'https://cdn.simpleicons.org/googlesheets/34A853', bg: 'bg-emerald-500/10' },
-  hubspot: { logo: 'https://cdn.simpleicons.org/hubspot/FF7A59', bg: 'bg-orange-500/10' },
-  zoho_crm: { logo: 'https://cdn.simpleicons.org/zoho/C8202B', bg: 'bg-red-500/10' },
-  salesforce: { logo: 'https://cdn.simpleicons.org/salesforce/00A1E0', bg: 'bg-cyan-500/10' },
-  shopify: { logo: 'https://cdn.simpleicons.org/shopify/7AB55C', bg: 'bg-lime-500/10' },
-  woocommerce: { logo: 'https://cdn.simpleicons.org/woocommerce/96588A', bg: 'bg-purple-500/10' },
-  razorpay: { logo: 'https://cdn.simpleicons.org/razorpay/0C2451', bg: 'bg-indigo-500/10' },
-  stripe: { logo: 'https://cdn.simpleicons.org/stripe/635BFF', bg: 'bg-violet-500/10' },
-  slack: { logo: 'https://cdn.simpleicons.org/slack/4A154B', bg: 'bg-fuchsia-500/10' },
-  zapier_webhook: { logo: 'https://cdn.simpleicons.org/zapier/FF4F00', bg: 'bg-orange-500/10' }
+  google_calendar: { logo: 'https://api.iconify.design/logos/google-calendar.svg', bg: 'bg-white light:bg-slate-50' },
+  outlook_calendar: { logo: 'https://api.iconify.design/vscode-icons/file-type-outlook.svg', bg: 'bg-white light:bg-slate-50' },
+  calcom: { logo: 'https://api.iconify.design/simple-icons/caldotcom.svg?color=%23111827', bg: 'bg-white light:bg-slate-50' },
+  zoom: { logo: 'https://api.iconify.design/logos/zoom-icon.svg', bg: 'bg-white light:bg-slate-50' },
+  google_sheets: { logo: 'https://api.iconify.design/simple-icons/googlesheets.svg?color=%230F9D58', bg: 'bg-white light:bg-slate-50' },
+  hubspot: { logo: 'https://api.iconify.design/logos/hubspot.svg', bg: 'bg-white light:bg-slate-50' },
+  zoho_crm: { logo: 'https://api.iconify.design/logos/zoho.svg', bg: 'bg-white light:bg-slate-50' },
+  salesforce: { logo: 'https://api.iconify.design/logos/salesforce.svg', bg: 'bg-white light:bg-slate-50' },
+  shopify: { logo: 'https://api.iconify.design/logos/shopify.svg', bg: 'bg-white light:bg-slate-50' },
+  woocommerce: { logo: 'https://api.iconify.design/logos/woocommerce-icon.svg', bg: 'bg-white light:bg-slate-50' },
+  razorpay: { logo: 'https://api.iconify.design/simple-icons/razorpay.svg?color=%233395FF', bg: 'bg-white light:bg-slate-50' },
+  stripe: { logo: 'https://api.iconify.design/logos/stripe.svg', bg: 'bg-white light:bg-slate-50' },
+  slack: { logo: 'https://api.iconify.design/logos/slack-icon.svg', bg: 'bg-white light:bg-slate-50' },
+  zapier_webhook: { logo: 'https://api.iconify.design/logos/zapier-icon.svg', bg: 'bg-white light:bg-slate-50' }
 }
 
 const brokenLogos = ref<Record<string, boolean>>({})
@@ -493,15 +493,15 @@ onActivated(() => loadAll(true))
           <div class="flex items-center gap-3 min-w-0">
             <div
               :class="[
-                'h-10 w-10 rounded-xl flex items-center justify-center shrink-0 border border-black/[0.04]',
-                providerBrandMeta[item.provider]?.bg || 'bg-emerald-500/10'
+                'h-11 w-11 rounded-xl flex items-center justify-center shrink-0 border border-slate-200/80 shadow-2xs p-2',
+                providerBrandMeta[item.provider]?.bg || 'bg-white'
               ]"
             >
               <img
                 v-if="providerBrandMeta[item.provider]?.logo && !brokenLogos[item.provider]"
                 :src="providerBrandMeta[item.provider].logo"
                 :alt="item.display_name"
-                class="h-5 w-5 object-contain"
+                class="h-7 w-7 object-contain"
                 loading="lazy"
                 @error="brokenLogos[item.provider] = true"
               />
