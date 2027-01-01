@@ -232,6 +232,12 @@ const router = createRouter({
           meta: { permission: 'chat', planFeature: 'core' }
         },
         {
+          path: 'integrations',
+          name: 'integrations',
+          component: () => import('@/views/integrations/IntegrationsView.vue'),
+          meta: { permission: 'settings.general', planFeature: 'core' }
+        },
+        {
           path: 'conversations/:contactId?',
           redirect: (to) => to.params.contactId ? `/chat/${to.params.contactId}` : '/chat'
         },

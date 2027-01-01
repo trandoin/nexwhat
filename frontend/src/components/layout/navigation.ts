@@ -26,7 +26,8 @@ import {
   BookOpen,
   ClipboardList,
   Cpu,
-  Flame
+  Flame,
+  Plug
 } from 'lucide-vue-next'
 import type { Component } from 'vue'
 import type { PlanFeature } from '@/stores/auth'
@@ -111,6 +112,13 @@ export const navigationSections: NavSection[] = [
           { name: 'nav.transfers', path: '/chatbot/transfers', icon: UserX, permission: 'transfers', planFeature: 'chatbot' },
           { name: 'nav.settings', path: '/chatbot/settings', icon: Settings, permission: 'settings.chatbot', planFeature: 'chatbot' }
         ]
+      },
+      {
+        name: 'nav.integrations',
+        path: '/integrations',
+        icon: Plug,
+        permission: 'settings.general',
+        planFeature: 'core'
       }
     ]
   },

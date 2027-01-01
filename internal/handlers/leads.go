@@ -208,6 +208,19 @@ func (a *App) upsertLeadFromConversation(
 		leadCopy := lead
 		go a.sendHotLeadEmailAlert(orgID, leadCopy)
 	}
+
+	// 3. Auto-schedule meeting if org has Calendar integration enabled & customer gave a time slot,
+	//    and sync lead to enabled CRM/Sheets/Slack/Webhook integrations.
+	leadSnapshot := lead
+	contactSnapshot := *contact
+	fieldsCopy := map[string]string{}
+	for k, v := range mergedFields {
+		fieldsCopy[k] = v
+	}
+	go func() {
+		a.autoScheduleMeetingIfRequested(orgID, &leadSnapshot, &contactSnapshot, fieldsCopy, lastMessage)
+		a.dispatchLeadIntegrations(orgID, leadSnapshot, nil)
+	}()
 }
 
 func (a *App) sendHotLeadEmailAlert(orgID uuid.UUID, lead models.Lead) {

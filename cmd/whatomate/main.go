@@ -162,6 +162,8 @@ func runServer(args []string) {
 		&models.KnowledgeDocument{},
 		&models.KnowledgeChunk{},
 		&models.Lead{},
+		&models.OrgIntegration{},
+		&models.ScheduledMeeting{},
 	); err != nil {
 		lo.Warn("Incremental schema sync warning", "error", err)
 	}
@@ -940,6 +942,14 @@ func setupRoutes(g *fastglue.Fastglue, app *handlers.App, lo logf.Logger, basePa
 	g.PUT("/api/leads/{id}", app.UpdateLead)
 	g.POST("/api/leads/mark-all-read", app.MarkAllLeadsRead)
 	g.DELETE("/api/leads/{id}", app.DeleteLead)
+	g.POST("/api/leads/{id}/schedule-meeting", app.ScheduleLeadMeeting)
+
+	// Organization-Specific Integrations Hub & Auto-Meeting Scheduler
+	g.GET("/api/integrations", app.ListIntegrations)
+	g.GET("/api/integrations/meetings", app.ListScheduledMeetings)
+	g.PUT("/api/integrations/{provider}", app.UpsertIntegration)
+	g.POST("/api/integrations/{provider}/test", app.TestIntegration)
+	g.DELETE("/api/integrations/{provider}", app.DeleteIntegration)
 
 	// Super Admin Authentication (Email OTP & Security Gate)
 	g.POST("/api/admin/auth/verify-passcode", app.VerifyAdminPasscode)

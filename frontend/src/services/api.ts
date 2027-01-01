@@ -478,6 +478,16 @@ export interface LeadItem {
   needs_human: boolean
   stage: 'new' | 'contacted' | 'converted' | 'closed' | string
   is_read: boolean
+  meeting_id?: string
+  meeting_provider?: string
+  meeting_link?: string
+  meeting_time?: string
+  meeting_status?: string
+  meeting_attendees?: {
+    client_email?: string
+    cc_emails?: string[]
+    cc_teams?: string[]
+  }
   last_activity_at?: string
   updated_at?: string
 }
@@ -489,6 +499,75 @@ export const leadsService = {
     api.put(`/leads/${id}`, data),
   markAllRead: () => api.post('/leads/mark-all-read'),
   delete: (id: string) => api.delete(`/leads/${id}`),
+  scheduleMeeting: (
+    id: string,
+    data: {
+      title?: string
+      description?: string
+      start_time?: string
+      duration_mins?: number
+      timezone?: string
+      client_email?: string
+      cc_team_ids?: string[]
+      cc_emails?: string[]
+      send_whatsapp?: boolean
+      send_email_invite?: boolean
+    }
+  ) => api.post(`/leads/${id}/schedule-meeting`, data),
+}
+
+export interface OrgIntegrationItem {
+  id?: string
+  provider: string
+  category: 'calendar' | 'crm' | 'ecommerce' | 'payments' | 'notifications' | string
+  display_name: string
+  description: string
+  is_enabled: boolean
+  status: 'connected' | 'disconnected' | 'error' | string
+  account_email?: string
+  config: Record<string, any>
+  last_synced_at?: string | null
+  last_error?: string
+}
+
+export interface MeetingAutomationSettings {
+  auto_schedule: boolean
+  default_duration_mins: number
+  timezone: string
+  cc_team_ids: string[]
+  cc_user_ids: string[]
+  cc_emails: string[]
+  send_whatsapp_confirm: boolean
+  send_email_invite: boolean
+  confirmation_template: string
+}
+
+export interface ScheduledMeetingItem {
+  id: string
+  lead_id?: string
+  contact_id: string
+  provider: string
+  title: string
+  description?: string
+  start_time: string
+  end_time: string
+  timezone: string
+  meeting_link: string
+  client_email?: string
+  cc_emails?: { emails?: string[] }
+  cc_team_names?: { teams?: string[] }
+  status: string
+  whatsapp_sent: boolean
+  email_invite_sent: boolean
+}
+
+export const integrationsService = {
+  list: () => api.get('/integrations'),
+  listMeetings: () => api.get('/integrations/meetings'),
+  upsert: (provider: string, data: { is_enabled?: boolean; account_email?: string; config: Record<string, any> }) =>
+    api.put(`/integrations/${provider}`, data),
+  test: (provider: string) => api.post(`/integrations/${provider}/test`),
+  disconnect: (provider: string) => api.delete(`/integrations/${provider}`),
 }
 
 export const agentsService = {
