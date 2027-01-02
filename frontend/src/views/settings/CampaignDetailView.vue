@@ -13,6 +13,7 @@ import DetailPageLayout from '@/components/shared/DetailPageLayout.vue'
 import MetadataPanel from '@/components/shared/MetadataPanel.vue'
 import AuditLogPanel from '@/components/shared/AuditLogPanel.vue'
 import UnsavedChangesDialog from '@/components/shared/UnsavedChangesDialog.vue'
+import EmbeddedAICopilot, { type EmbeddedCopilotAction } from '@/components/copilot/EmbeddedAICopilot.vue'
 import { ConfirmDialog } from '@/components/shared'
 import HeaderMediaUpload from '@/components/shared/HeaderMediaUpload.vue'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -145,6 +146,23 @@ const accounts = ref<Account[]>([])
 const templates = ref<Template[]>([])
 
 const { showLeaveDialog, confirmLeave, cancelLeave } = useUnsavedChangesGuard(hasChanges)
+
+function handleCampaignCopilotAction(act: EmbeddedCopilotAction) {
+  const p = act.payload || {}
+  if (p.name) {
+    form.value.name = String(p.name)
+    hasChanges.value = true
+  }
+  if (p.body_text) {
+    const fullCopy = [p.header_text, p.body_text, p.footer_text].filter(Boolean).join('\n\n')
+    navigator.clipboard.writeText(fullCopy).catch(() => {})
+    toast.success('Campaign copy copied to clipboard!')
+  } else if (p.path) {
+    router.push(String(p.path))
+  } else {
+    toast.success('Applied Co-Pilot suggestion to campaign!')
+  }
+}
 
 const isDraft = computed(() => isNew.value || campaign.value?.status === 'draft')
 
@@ -1003,7 +1021,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="h-full">
+  <div class="h-full flex overflow-hidden">
+  <div class="flex-1 min-w-0 h-full overflow-hidden">
   <DetailPageLayout
     :title="isNew ? $t('campaigns.newCampaign', 'New Campaign') : (campaign?.name || '')"
     :icon="Megaphone"
@@ -1598,5 +1617,19 @@ onUnmounted(() => {
   </Dialog>
 
   <UnsavedChangesDialog :open="showLeaveDialog" @stay="cancelLeave" @leave="confirmLeave" />
+  </div>
+  <EmbeddedAICopilot
+    route-context="/campaigns"
+    title="Campaign AI Co-Pilot"
+    subtitle="Plan broadcasts, copy & AI follow-up"
+    :storage-key="isNew ? 'campaign_new' : 'campaign_' + String(route.params.id || 'edit')"
+    :quick-prompts="[
+      'Suggest a high-converting WhatsApp broadcast campaign for our business',
+      'Draft a follow-up campaign for our warm & hot leads',
+      'Write a product launch campaign message with CTA'
+    ]"
+    placeholder="Describe your campaign goal, target audience, or offer..."
+    @apply-action="handleCampaignCopilotAction"
+  />
   </div>
 </template>

@@ -10,6 +10,7 @@ import DetailPageLayout from '@/components/shared/DetailPageLayout.vue'
 import MetadataPanel from '@/components/shared/MetadataPanel.vue'
 import AuditLogPanel from '@/components/shared/AuditLogPanel.vue'
 import UnsavedChangesDialog from '@/components/shared/UnsavedChangesDialog.vue'
+import EmbeddedAICopilot, { type EmbeddedCopilotAction } from '@/components/copilot/EmbeddedAICopilot.vue'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -93,6 +94,30 @@ const headerTooManyVariablesHint = 'Meta allows at most one variable in a TEXT h
 
 const templateId = computed(() => route.params.id as string)
 const isNew = computed(() => templateId.value === 'new')
+function handleTemplateCopilotAction(act: EmbeddedCopilotAction) {
+  const p = act.payload || {}
+  if (p.name) {
+    const clean = String(p.name).toLowerCase().replace(/[^a-z0-9_]/g, '_')
+    form.value.name = clean
+    if (!form.value.display_name) form.value.display_name = String(p.name)
+  }
+  if (p.category && ['MARKETING', 'UTILITY', 'AUTHENTICATION'].includes(String(p.category).toUpperCase())) {
+    form.value.category = String(p.category).toUpperCase()
+  }
+  if (p.header_text) {
+    form.value.header_type = 'TEXT'
+    form.value.header_content = String(p.header_text)
+  }
+  if (p.body_text) {
+    form.value.body_content = String(p.body_text)
+  }
+  if (p.footer_text) {
+    form.value.footer_content = String(p.footer_text)
+  }
+  hasChanges.value = true
+  toast.success('AI Co-Pilot applied template content to the editor!')
+}
+
 const isAuthentication = computed(() => form.value.category === 'AUTHENTICATION')
 
 // OTP type for auth templates — derived from the buttons array
@@ -661,7 +686,8 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="h-full">
+  <div class="h-full flex overflow-hidden">
+  <div class="flex-1 min-w-0 h-full overflow-hidden">
   <DetailPageLayout
     :title="isNew ? $t('templates.newTemplate', 'New Template') : (template?.display_name || template?.name || '')"
     :icon="FileText"
@@ -1291,5 +1317,19 @@ onMounted(async () => {
   </AlertDialog>
 
   <UnsavedChangesDialog :open="showLeaveDialog" @stay="cancelLeave" @leave="confirmLeave" />
+  </div>
+  <EmbeddedAICopilot
+    route-context="/templates"
+    title="Template AI Co-Pilot"
+    subtitle="Draft Meta-compliant templates in 1 click"
+    :storage-key="isNew ? 'template_new' : 'template_' + String(route.params.id || 'edit')"
+    :quick-prompts="[
+      'Write a Meta-compliant Marketing template for our main services with {{1}} name variable',
+      'Draft a Utility appointment / callback confirmation template',
+      'Write a festive offer broadcast template for our products'
+    ]"
+    placeholder="Describe the template goal, offer, or audience..."
+    @apply-action="handleTemplateCopilotAction"
+  />
   </div>
 </template>

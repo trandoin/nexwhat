@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { PageHeader, DeleteConfirmDialog, ConfirmDialog, DataTable, SearchInput, IconButton, ErrorState, type Column } from '@/components/shared'
 import FlowBuilder from '@/components/flow-builder/FlowBuilder.vue'
+import EmbeddedAICopilot, { type EmbeddedCopilotAction } from '@/components/copilot/EmbeddedAICopilot.vue'
 import { flowsService, accountsService } from '@/services/api'
 import { toast } from 'vue-sonner'
 import { Plus, Pencil, Trash2, Workflow, Play, ExternalLink, Loader2, Archive, RefreshCw, Upload, Copy } from 'lucide-vue-next'
@@ -211,6 +212,23 @@ function sanitizeScreensForMeta(screens: any[]): any[] {
   }))
 }
 
+function handleFormCopilotAction(act: EmbeddedCopilotAction) {
+  const p = act.payload || {}
+  const screens = Array.isArray(p.screens) ? p.screens : []
+  if (screens.length > 0) {
+    if (showEditDialog.value) {
+      editFlowBuilderData.value = { version: '5.0', screens }
+      if (p.name) editFormData.value.name = p.name
+      if (p.category) editFormData.value.category = p.category
+    } else {
+      flowBuilderData.value = { version: '5.0', screens }
+      if (p.name) formData.value.name = p.name
+      if (p.category) formData.value.category = p.category
+    }
+    toast.success('AI Co-Pilot applied screens to your WhatsApp Form!')
+  }
+}
+
 const handleApplyFormScreens = (ev: Event) => {
   const detail = (ev as CustomEvent).detail || {}
   const screens = Array.isArray(detail.screens) ? detail.screens : []
@@ -306,9 +324,24 @@ window.addEventListener('nexwhat:refresh-flows', handleRefreshFlows)
         </div>
       </div>
 
-      <div class="flex-1 overflow-hidden p-4">
-        <FlowBuilder v-if="showCreateDialog" v-model="flowBuilderData" />
-        <FlowBuilder v-else v-model="editFlowBuilderData" />
+      <div class="flex-1 flex overflow-hidden">
+        <div class="flex-1 min-w-0 overflow-hidden p-4">
+          <FlowBuilder v-if="showCreateDialog" v-model="flowBuilderData" />
+          <FlowBuilder v-else v-model="editFlowBuilderData" />
+        </div>
+        <EmbeddedAICopilot
+          route-context="/flows"
+          title="WhatsApp Form Co-Pilot"
+          subtitle="Build & refine form screens with AI"
+          :storage-key="showEditDialog && flowToEdit?.id ? 'form_' + flowToEdit.id : 'form_new'"
+          :quick-prompts="[
+            'Build a 2-screen Lead Capture Form with Name, Service dropdown, Budget & Callback Date',
+            'Create an Appointment Booking Form with DatePicker & Time Slot options',
+            'Add a Feedback / Survey screen with Rating & Comments'
+          ]"
+          placeholder="Describe the WhatsApp Form screens or fields you want..."
+          @apply-action="handleFormCopilotAction"
+        />
       </div>
     </div>
 
